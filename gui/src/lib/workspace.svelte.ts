@@ -6,7 +6,6 @@ import { untrack } from "svelte";
 import { AudioPlayer } from "./audio-player";
 import { standardFont, type FontFace } from "./fonts.svelte";
 import { engine, type EngineEvent, type EngineRun } from "./engine";
-import { sampleProject } from "./engine-simulated";
 import {
   defaultProject,
   formatTime,
@@ -451,17 +450,9 @@ class Workspace {
     });
   }
 
-  openSampleProject() {
-    this.leaveProject(async () => {
-      const project = sampleProject();
-      useFont(project, await standardFont()); // Its font may not exist on this system
-      this.open(project, null, "county-line.rsans", JSON.stringify(project));
-    });
-  }
-
   openProject() {
     if (!isTauri()) {
-      this.notify("Opening project files needs the desktop app. Try the sample project here.");
+      this.notify("Opening project files needs the desktop app.");
       return;
     }
     this.leaveProject(async () => {

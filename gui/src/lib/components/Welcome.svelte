@@ -4,7 +4,6 @@
   const actions = [
     { label: "New project", shortcut: "Ctrl+N", run: () => ws.newProject() },
     { label: "Open project…", shortcut: "Ctrl+O", run: () => ws.openProject() },
-    { label: "Open sample project", shortcut: "", run: () => ws.openSampleProject() },
   ];
   const help = [
     { label: "Keyboard shortcuts", run: () => (ws.dialog = "shortcuts") },

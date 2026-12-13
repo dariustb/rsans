@@ -3,14 +3,17 @@
   import FontPicker from "#lib/components/FontPicker.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import PathInput from "#lib/components/PathInput.svelte";
-  import { sampleProject } from "#lib/engine-simulated.ts";
   import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, defaultProject, type ProjectFile } from "#lib/project.ts";
   import { folderOf, formatSize, modelLabel, ws } from "#lib/workspace.svelte.ts";
 
   const project = $derived(ws.project as ProjectFile);
 
   // Shown in empty boxes as examples of what goes there
-  const sample = sampleProject();
+  const sample = {
+    ...defaultProject(),
+    model: { path: "engine/models/ggml-base.en.bin" },
+    cmudict: "engine/cmudict/cmudict.dict",
+  };
 
   // The title and artist shown as examples: a song picked at random for each
   // project opened

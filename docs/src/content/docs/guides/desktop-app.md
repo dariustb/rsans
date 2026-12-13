@@ -31,7 +31,6 @@ Your work is saved as a `.rsans` project file, with every setting and every word
 
 - `Ctrl+S` saves; a new project asks where first. `Ctrl+Shift+S` saves a copy somewhere else.
 - Closing a project or quitting with unsaved changes asks whether to save first.
-- **File > Open Sample Project** opens a ready-made project to try things out.
 
 ## Settings
 
