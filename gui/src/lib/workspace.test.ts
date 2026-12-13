@@ -689,3 +689,50 @@ describe("rhymes inside words", () => {
     expect(ws.tokens[1].parts).toBeUndefined();
   });
 });
+
+describe("outlining blank settings in a new project", () => {
+  function newProject() {
+    open([]);
+    ws.step = "project";
+    ws.blanksShown = false;
+  }
+
+  it("stays on the Project step and outlines the blanks on the first try at leaving", () => {
+    newProject();
+    expect(ws.hasBlankSettings).toBe(true);
+    ws.goToStep("transcribe");
+    expect(ws.step).toBe("project");
+    expect(ws.blanksShown).toBe(true);
+    expect(ws.notice).toContain("outlined");
+  });
+
+  it("goes on at the next try", () => {
+    newProject();
+    ws.goToStep("transcribe");
+    ws.goToStep("transcribe");
+    expect(ws.step).toBe("transcribe");
+  });
+
+  it("leaves straight away when nothing required is blank", () => {
+    newProject();
+    const project = ws.project!;
+    project.header = { ...project.header, title: "T", artist: "A", media: "c.png", fontName: "F", fontPath: "f.ttf" };
+    project.layout = { ...project.layout, fontName: "F", fontPath: "f.ttf" };
+    project.audio.path = "song.flac";
+    project.model.path = "model.bin";
+    project.cmudict = "cmudict.dict";
+    expect(ws.hasBlankSettings).toBe(false);
+    ws.goToStep("lyrics");
+    expect(ws.step).toBe("lyrics");
+    expect(ws.blanksShown).toBe(false);
+  });
+
+  it("moves freely within the Project step and between later steps", () => {
+    newProject();
+    ws.goToStep("project");
+    expect(ws.blanksShown).toBe(false);
+    ws.step = "lyrics";
+    ws.goToStep("rhymes");
+    expect(ws.step).toBe("rhymes");
+  });
+});

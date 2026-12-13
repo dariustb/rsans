@@ -15,6 +15,8 @@ This walks through one song with the desktop app. The steps are along the top of
 - **Lyrics**: the font, its size and line height, whether lines are left-aligned or centered, their color, and whether lyrics that scroll rubberband back to the start at the end of the video, so it loops seamlessly.
 - **Rhyme colors**: one color per rhyme group, used in turn.
 
+A new project starts with nothing marked. If you move on to another step while a required setting is still blank, you stay on the Project step and the blank ones are outlined in red; move on again to continue anyway. The **Checks** list on the right always shows what each step still needs.
+
 The video preview on the right shows the result as you go. You can drag the cover's border, move the cover inside it, and drag the sides of the header box.
 
 ## 2. Transcribe

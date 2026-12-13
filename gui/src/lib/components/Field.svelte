@@ -16,7 +16,8 @@
   } = $props();
 
   const id = $derived(`field-${field}`);
-  const errors = $derived(ws.errorsFor(field));
+  // A blank one isn't outlined until the project's blanks are shown
+  const errors = $derived(ws.errorsFor(field).filter((message) => ws.blanksShown || message !== REQUIRED));
   // An empty box is flagged by its border and in the checks list, so only other problems are spelled out here
   const messages = $derived(errors.filter((message) => message !== REQUIRED));
   const describedBy = $derived(messages.length > 0 ? `${id}-error` : undefined);

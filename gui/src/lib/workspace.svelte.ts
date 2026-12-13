@@ -8,6 +8,7 @@ import { standardFont, type FontFace } from "./fonts.svelte";
 import { engine, type EngineEvent, type EngineRun } from "./engine";
 import {
   defaultProject,
+  REQUIRED,
   formatTime,
   hasParts,
   hasRhyme,
@@ -382,6 +383,13 @@ class Workspace {
     }
   }
 
+  // Whether blank required settings are outlined. Off for a new project until
+  // the Project step is left with some still blank.
+  blanksShown = $state(true);
+  hasBlankSettings = $derived(
+    [this.analyzeErrors, this.rhymeErrors, this.exportErrors].some((list) => list.some((error) => error.message === REQUIRED)),
+  );
+
   // Problems with one setting, from any step's checks
   errorsFor(field: string): string[] {
     const messages = new Set<string>();
@@ -470,6 +478,8 @@ class Workspace {
     this.filePath = filePath;
     this.fileName = fileName;
     this.savedSnapshot = savedSnapshot;
+    // A new project starts blank, so its blanks aren't outlined until it's left
+    this.blanksShown = filePath !== null;
     this.step = "project";
     this.selectedWord = 0;
     this.rhymesOutOfDate = false;
@@ -654,10 +664,18 @@ class Workspace {
     });
   }
 
+  // The first try at leaving the Project step of a new project with required
+  // settings still blank stays there and outlines them; the next goes on
   goToStep(id: StepId) {
-    if (this.project) {
-      this.step = id;
+    if (!this.project) {
+      return;
     }
+    if (this.step === "project" && id !== "project" && !this.blanksShown && this.hasBlankSettings) {
+      this.blanksShown = true;
+      this.notify("Some required settings are blank, outlined in red. Go to the step again to continue anyway.");
+      return;
+    }
+    this.step = id;
   }
 
   // --- Running steps
