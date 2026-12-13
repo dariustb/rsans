@@ -316,5 +316,5 @@ Tests that run FFmpeg are skipped if `ffmpeg` is not on the `PATH`. The export t
 [engine-url]:  https://github.com/dariustb/rsans/actions/workflows/engine.yml
 [gui-svg]:     https://github.com/dariustb/rsans/actions/workflows/gui.yml/badge.svg
 [gui-url]:     https://github.com/dariustb/rsans/actions/workflows/gui.yml
-[codecov-svg]: https://codecov.io/gh/dariustb/rsans/graph/badge.svg
+[codecov-svg]: https://codecov.io/gh/dariustb/rsans/graph/badge.svg?token=1KWNMKFD4K
 [codecov-url]: https://codecov.io/gh/dariustb/rsans
