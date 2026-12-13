@@ -2,6 +2,18 @@
   import { ws } from "#lib/workspace.svelte.ts";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import Dialog from "./Dialog.svelte";
+  import Icon from "./Icon.svelte";
+
+  const COFFEE = "https://buymeacoffee.com/sleepy";
+
+  // In the app, links open in the browser rather than in the app's own window
+  function openLink(event: MouseEvent, url: string) {
+    if (!isTauri()) {
+      return; // The browser preview opens it as a normal link
+    }
+    event.preventDefault();
+    invoke("open_link", { url }).catch((error) => ws.notify(String(error)));
+  }
 
   // What RSANS is built on, with each one's license
   const CREDITS = [
@@ -32,6 +44,17 @@
     <p class="mt-4">Lyric annotation editor and visualizer.</p>
     <p class="mt-4 text-faint">© 2026 Darius Brown</p>
     <p class="mt-0.5 select-text font-mono text-[0.8462rem] text-faint">github.com/dariustb/rsans</p>
+    <a
+      href={COFFEE}
+      target="_blank"
+      rel="noreferrer"
+      class="btn btn-mesh mt-4"
+      title={COFFEE}
+      onclick={(event) => openLink(event, COFFEE)}
+    >
+      <Icon name="coffee" size={15} />
+      Buy me a coffee
+    </a>
   </div>
 
   <details class="mt-2 border-t border-line pt-2">

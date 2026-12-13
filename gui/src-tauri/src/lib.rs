@@ -133,6 +133,24 @@ fn open_video(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The web pages the app links to, and the only ones `open_link` opens
+const LINKS: [&str; 1] = ["https://buymeacoffee.com/sleepy"];
+
+/// Opens one of the app's links in the default browser. The webview itself
+/// never leaves the app, and no other address is opened.
+#[tauri::command(async)]
+fn open_link(url: String) -> Result<(), String> {
+    if !LINKS.contains(&url.as_str()) {
+        return Err("Not one of the app's links".to_owned());
+    }
+    let mut opener = std::process::Command::new(OPENER)
+        .arg(&url)
+        .spawn()
+        .map_err(|error| format!("Couldn't open {url} with {OPENER}: {error}"))?;
+    std::thread::spawn(move || opener.wait());
+    Ok(())
+}
+
 /// The audio types the engine reads (AAC/M4A isn't one of them).
 const AUDIO_TYPES: [&str; 7] = ["wav", "flac", "ogg", "opus", "mp3", "aif", "aiff"];
 
@@ -236,6 +254,7 @@ pub fn run() {
             read_audio,
             audio_tags,
             open_video,
+            open_link,
             engine::engine_run,
             engine::engine_control,
             project::open_project,
@@ -291,6 +310,13 @@ mod tests {
         let missing = folder.join("gone.mp4");
         assert!(video_to_open(missing.to_str().unwrap()).unwrap_err().contains("isn't there"));
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn only_the_apps_links_are_opened() {
+        assert!(open_link("https://example.com".to_owned()).is_err());
+        assert!(open_link("https://buymeacoffee.com/sleepy/../other".to_owned()).is_err());
+        assert!(open_link("file:///etc/passwd".to_owned()).is_err());
     }
 
     #[test]

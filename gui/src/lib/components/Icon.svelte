@@ -12,6 +12,7 @@
     close: "M4 4l8 8M12 4l-8 8",
     "align-left": "M2.5 4h11M2.5 8h7M2.5 12h9",
     "align-center": "M2.5 4h11M4.5 8h7M3.5 12h9",
+    coffee: "M3 6.5h8v3a3.5 3.5 0 0 1-3.5 3.5h-1A3.5 3.5 0 0 1 3 9.5zM11 7.5h.75a1.75 1.75 0 0 1 0 3.5H10.6M5.5 2.5v1.5M8.5 2.5v1.5",
   } as const;
 
   // Sizes are in pixels at the app's original 13px text, and scale with the text
