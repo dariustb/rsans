@@ -19,6 +19,9 @@ import {
   type ValidationError,
 } from "./project";
 
+// The Whisper model new projects start with: small and quick, and English-only like RSANS
+const DEFAULT_MODEL = "base.en";
+
 // The bundled dictionary if it's there, so new projects can detect rhymes without asking
 async function findDefaultCmudict(): Promise<string | null> {
   return isTauri() ? invoke<string | null>("default_cmudict").catch(() => null) : null;
@@ -443,6 +446,7 @@ class Workspace {
       const project = defaultProject();
       project.cmudict = await findDefaultCmudict();
       useFont(project, await standardFont());
+      project.model.path = (await this.defaultModel())?.path ?? "";
       this.open(project, null, null, JSON.stringify(project));
     });
   }
@@ -1240,6 +1244,15 @@ class Workspace {
       this.models = models;
       this.modelsListed = true;
     }
+  }
+
+  // The model new projects start with, installed or not: one that isn't shows
+  // its Download button. Waits for the list if it hasn't come yet.
+  async defaultModel(): Promise<WhisperModel | null> {
+    if (!this.modelsListed) {
+      await this.refreshModels();
+    }
+    return this.models.find((m) => m.name === DEFAULT_MODEL) ?? null;
   }
 
   modelDownloading = $derived(this.download?.status === "running");
