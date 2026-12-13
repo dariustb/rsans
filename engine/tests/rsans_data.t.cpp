@@ -1778,3 +1778,88 @@ TEST_F(ProjectValidationTest, AcceptsHexTextColorsAndNone) {
         EXPECT_FALSE(hasErrorFor(errors, "layout.textColor")) << color;
     }
 }
+
+TEST(ProjectDataTest, ToJsonKeepsRhymePartsAndOmitsThemForWholeWords) {
+    // Given
+    const std::string inputJson = R"({
+        "header": {"fontName": "Arial", "fontPath": "fonts/arial.ttf", "title": "T", "titleSize": 64, "artist": "A", "artistSize": 36, "media": "c.png"},
+        "audio": {"path": "test.wav", "length": 10},
+        "video": {"width": 1080, "height": 1920, "background": "#000000"},
+        "layout": {"fontName": "Arial", "fontPath": "fonts/arial.ttf", "fontSize": 48, "lineHeight": 60},
+        "model": {"path": "models/base.bin"},
+        "colorSwatch": ["#FF0000"],
+        "tokens": [
+            {"id": 1, "text": "Superstition", "startMs": 0, "endMs": 1200, "lineIndex": 0, "rhymeIndex": null,
+             "parts": [{"from": 0, "to": 5, "rhymeIndex": null, "offsetMs": 0},
+                       {"from": 5, "to": 12, "rhymeIndex": 2, "offsetMs": 500}]},
+            {"id": 2, "text": "free", "startMs": 1200, "endMs": 1500, "lineIndex": 0, "rhymeIndex": null}
+        ]
+    })";
+
+    // When
+    const ProjectData data(inputJson);
+    const json j = json::parse(data.toJson());
+
+    // Then
+    ASSERT_EQ(data.tokens.at(0).parts.size(), 2);
+    EXPECT_FALSE(data.tokens.at(0).parts.at(0).rhymeIndex.has_value());
+    EXPECT_EQ(data.tokens.at(0).parts.at(1).from, 5);
+    EXPECT_EQ(data.tokens.at(0).parts.at(1).to, 12);
+    EXPECT_EQ(data.tokens.at(0).parts.at(1).rhymeIndex, 2);
+    EXPECT_EQ(data.tokens.at(0).parts.at(1).offsetMs, 500);
+    EXPECT_EQ(j["tokens"][0]["parts"][1]["rhymeIndex"], 2);
+    EXPECT_TRUE(j["tokens"][0]["parts"][0]["rhymeIndex"].is_null());
+    EXPECT_FALSE(j["tokens"][1].contains("parts"));
+}
+
+TEST(Utf8Test, CountsAndFindsCharactersRatherThanBytes) {
+    const std::string word = "caf\xC3\xA9s";  // "cafés": é is two bytes
+    EXPECT_EQ(utf8Length(word), 5);
+    EXPECT_EQ(utf8Offset(word, 3), 3);
+    EXPECT_EQ(utf8Offset(word, 4), 5);
+    EXPECT_EQ(utf8Offset(word, 5), word.size());
+    EXPECT_EQ(utf8Offset(word, 9), word.size());
+}
+
+namespace {
+
+Token partedWord(std::vector<RhymePart> parts) {
+    Token token(0, "Superstition", 0, 1200, 0, std::nullopt);
+    token.parts = std::move(parts);
+    return token;
+}
+
+std::vector<ValidationError> tokenErrors(const Token& token) {
+    ProjectData project(R"({
+        "header": {"fontName": "", "fontPath": "", "title": "", "titleSize": 0, "artist": "", "artistSize": 0, "media": ""},
+        "audio": {"path": "", "length": 0},
+        "video": {"width": 0, "height": 0, "background": ""},
+        "layout": {"fontName": "", "fontPath": "", "fontSize": 0, "lineHeight": 0},
+        "model": {"path": ""},
+        "colorSwatch": ["#FF0000"],
+        "tokens": []
+    })");
+    project.tokens = {token};
+    std::vector<ValidationError> errors;
+    for (const ValidationError& error : project.validateForExport()) {
+        if (error.field.rfind("tokens[0]", 0) == 0) {
+            errors.push_back(error);
+        }
+    }
+    return errors;
+}
+
+} // namespace
+
+TEST(ProjectValidationPartsTest, AcceptsPartsCoveringTheWordInOrder) {
+    EXPECT_TRUE(tokenErrors(partedWord({{0, 5, std::nullopt, 0}, {5, 12, 0, 500}})).empty());
+}
+
+TEST(ProjectValidationPartsTest, RejectsGapsOverlapsAndPartsPastTheEnd) {
+    EXPECT_FALSE(tokenErrors(partedWord({{0, 5, std::nullopt, 0}, {6, 12, 0, 0}})).empty());   // Gap
+    EXPECT_FALSE(tokenErrors(partedWord({{0, 6, std::nullopt, 0}, {5, 12, 0, 0}})).empty());   // Overlap
+    EXPECT_FALSE(tokenErrors(partedWord({{0, 5, std::nullopt, 0}, {5, 13, 0, 0}})).empty());   // Past the end
+    EXPECT_FALSE(tokenErrors(partedWord({{0, 5, std::nullopt, 0}, {5, 10, 0, 0}})).empty());   // Short of the end
+    EXPECT_FALSE(tokenErrors(partedWord({{0, 12, 0, -1}})).empty());                             // Negative offset
+    EXPECT_FALSE(tokenErrors(partedWord({{0, 12, -1, 0}})).empty());                             // Negative group
+}

@@ -1246,3 +1246,44 @@ TEST(AssTest, AssConstructorDrawsTextInBlackGivenNoTextColors) {
         EXPECT_EQ(primaryColorOf(styleLine(text, name)), "&H00000000") << name;
     }
 }
+
+TEST(AssTest, AssConstructorHighlightsRhymePartsAtTheirOwnTimesAndPlaces) {
+    // Given: "stition" in group 0 sung 500 ms in, "Super" in no group
+    Token word(1, "Superstition", 1000, 2200, 0, std::nullopt);
+    word.parts = {{0, 5, std::nullopt, 0}, {5, 12, 0, 500}};
+    const ProjectData data = createTestProjectData({word}, {"#FF0000"});
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: one highlight, of the part only, at its time and after "Super"
+    const std::size_t first = text.find(",LyricHighlight_0,");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(text.find(",LyricHighlight_0,", first + 1), std::string::npos);
+    const std::size_t lineStart = text.rfind("Dialogue: ", first);
+    const std::string dialogue = text.substr(lineStart, text.find('\n', first) - lineStart);
+    EXPECT_NE(dialogue.find("0:00:01.50,"), std::string::npos) << dialogue;
+    EXPECT_NE(dialogue.find("}stition"), std::string::npos) << dialogue;
+    EXPECT_GT(posXOf(text, "LyricHighlight_0"), posXOf(text, "LyricText"));
+}
+
+TEST(AssTest, AssConstructorHighlightsSeveralRhymesInOneWord) {
+    // Given: two parts of one word in different groups, the second offset
+    // past the word's end (it comes on at the end)
+    Token word(1, "September", 0, 1000, 0, 4);
+    word.parts = {{0, 3, 0, 0}, {3, 9, 1, 5000}};
+    const ProjectData data = createTestProjectData({word}, {"#FF0000", "#00FF00"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: both parts, and not the word's own group
+    EXPECT_NE(text.find("LyricHighlight_0,,0,0,0,,"), std::string::npos);
+    const std::size_t second = text.find(",LyricHighlight_1,");
+    ASSERT_NE(second, std::string::npos);
+    EXPECT_NE(text.substr(text.rfind("Dialogue: ", second), 30).find("0:00:01.00"), std::string::npos);
+    EXPECT_NE(text.find("}Sep"), std::string::npos);
+    EXPECT_NE(text.find("}tember"), std::string::npos);
+    EXPECT_EQ(text.find("}September", text.find(",LyricHighlight_")), std::string::npos);
+}

@@ -208,6 +208,8 @@ ProjectData detectRhymes(const ProjectData& project) {
 
     // Groups are worked out afresh, so none carry over from an earlier run or
     // from being set by hand. A word that doesn't rhyme now ends up in no group.
+    // Words split into parts were grouped by hand, piece by piece, so they're
+    // left as they are and kept out of the whole-word groups
     for (Token& token : result.tokens) {
         token.rhymeIndex.reset();
     }
@@ -227,6 +229,7 @@ ProjectData detectRhymes(const ProjectData& project) {
 
     for (size_t i = 0; i < result.tokens.size(); ++i) {
         const Token& token = result.tokens[i];
+        if (!token.parts.empty()) continue;
         std::string normalized = normalizeWord(token.text);
 
         if (normalized.empty()) continue;

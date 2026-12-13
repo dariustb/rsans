@@ -53,6 +53,11 @@ if(RSANS_DOWNLOAD_WHISPER_MODEL)
     add_custom_target(whisper_model ALL DEPENDS ${modelFile})
 endif()
 
+# The whisper.cpp checkout the desktop app lists and downloads Whisper models
+# from; gui/src-tauri/build.rs reads it from here. Empty for the copy CMake
+# fetches to build the engine (engine/build/_deps/whisper-src).
+set(RSANS_WHISPER_CPP_DIR "" CACHE PATH "whisper.cpp checkout the desktop app uses for Whisper models (default: the fetched copy)")
+
 include(CTest)
 
 add_subdirectory(src)

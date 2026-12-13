@@ -748,3 +748,26 @@ TEST(DetectRhymesTest, DetectRhymesClearsGroupsGivenTooFewKnownWordsToCompare) {
     EXPECT_FALSE(result.tokens[0].rhymeIndex.has_value());
     EXPECT_FALSE(result.tokens[1].rhymeIndex.has_value());
 }
+
+TEST(DetectRhymesTest, DetectRhymesLeavesWordsWithPartsAsTheyAre) {
+    // Given: "hat" rhymes with "cat", but it's been split into parts by hand
+    TempDictFile dictFile("cat K AE1 T\nhat HH AE1 T\nbat B AE1 T\n");
+    std::vector<Token> tokens = {
+        {1, "cat", 0, 500, 0, std::nullopt},
+        {2, "hat", 500, 1000, 1, std::nullopt},
+        {3, "bat", 1000, 1500, 2, std::nullopt}
+    };
+    ProjectData input(createTestProjectJson(tokens, dictFile.path()));
+    input.tokens[1].parts = {{0, 1, std::nullopt, 0}, {1, 3, 7, 200}};
+
+    // When
+    const ProjectData result = detectRhymes(input);
+
+    // Then: its parts are kept, and it's left out of the whole-word groups
+    EXPECT_FALSE(result.tokens[1].rhymeIndex.has_value());
+    ASSERT_EQ(result.tokens[1].parts.size(), 2);
+    EXPECT_EQ(result.tokens[1].parts[1].rhymeIndex, 7);
+    EXPECT_EQ(result.tokens[1].parts[1].offsetMs, 200);
+    ASSERT_TRUE(result.tokens[0].rhymeIndex.has_value());
+    EXPECT_EQ(result.tokens[0].rhymeIndex, result.tokens[2].rhymeIndex);
+}

@@ -1,9 +1,29 @@
 #ifndef INCLUDED_RSANS_DATA
 #define INCLUDED_RSANS_DATA
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
+
+// A piece of a word, for rhymes inside words: "stition" in "Superstition".
+// A word's parts cover it from start to end, in order, and with any of them
+// in a rhyme group they're highlighted in place of the whole word.
+struct RhymePart {
+    // Its letters: from (counted from 0) up to but not including to, in
+    // characters rather than bytes, so accented letters count once
+    int from = 0;
+    int to = 0;
+    std::optional<int> rhymeIndex;
+    // When it's sung: this long after the word starts, up to the word's end
+    int offsetMs = 0;
+};
+
+// How many characters a UTF-8 string has
+std::size_t utf8Length(const std::string& text);
+// Where a string's character number `chars` starts, in bytes. Past the end
+// gives the string's size.
+std::size_t utf8Offset(const std::string& text, std::size_t chars);
 
 struct Token {
     int id;
@@ -16,6 +36,8 @@ struct Token {
     bool anchored = false;
     // Its end was set by hand, so it can stop short of the next word's start
     bool endSet = false;
+    // Its pieces, for rhymes inside it. Empty for a word highlighted whole.
+    std::vector<RhymePart> parts;
 
     Token() = delete;
     Token(

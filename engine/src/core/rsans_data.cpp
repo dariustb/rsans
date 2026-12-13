@@ -68,6 +68,25 @@ bool isHexColor(const std::string& value) {
 
 }
 
+std::size_t utf8Length(const std::string& text) {
+    // Every character has one byte that isn't a continuation byte (10xxxxxx)
+    return static_cast<std::size_t>(std::count_if(text.begin(), text.end(),
+        [](unsigned char c) { return (c & 0xC0) != 0x80; }));
+}
+
+std::size_t utf8Offset(const std::string& text, std::size_t chars) {
+    std::size_t seen = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
+            if (seen == chars) {
+                return i;
+            }
+            ++seen;
+        }
+    }
+    return text.size();
+}
+
 Token::Token(int id, const std::string& text,int startMs, int endMs, int lineIndex, const std::optional<int>& rhymeIndex)
 : id(id)
 , text(text)
@@ -196,6 +215,21 @@ ProjectData::ProjectData(const std::string& jsonContent) {
             if (tokenJson.contains("endSet") && tokenJson.at("endSet").is_boolean()) {
                 token.endSet = tokenJson.at("endSet").get<bool>();
             }
+            if (tokenJson.contains("parts") && !tokenJson.at("parts").is_null()) {
+                for (const json& partJson : tokenJson.at("parts")) {
+                    RhymePart part;
+                    part.from = partJson.at("from").get<int>();
+                    part.to = partJson.at("to").get<int>();
+                    const json& partRhyme = partJson.at("rhymeIndex");
+                    if (!partRhyme.is_null()) {
+                        part.rhymeIndex = partRhyme.get<int>();
+                    }
+                    if (partJson.contains("offsetMs")) {
+                        part.offsetMs = partJson.at("offsetMs").get<int>();
+                    }
+                    token.parts.push_back(part);
+                }
+            }
 
             tokens.push_back(token);
         }
@@ -279,6 +313,17 @@ std::string ProjectData::toJson() const {
         }
         if (token.endSet) {
             tokenJson["endSet"] = true;
+        }
+        if (!token.parts.empty()) {  // Optional: left out for words highlighted whole
+            tokenJson["parts"] = json::array();
+            for (const RhymePart& part : token.parts) {
+                tokenJson["parts"].push_back({
+                    {"from", part.from},
+                    {"to", part.to},
+                    {"rhymeIndex", part.rhymeIndex.has_value() ? json(part.rhymeIndex.value()) : json(nullptr)},
+                    {"offsetMs", part.offsetMs},
+                });
+            }
         }
         j["tokens"].push_back(tokenJson);
     }
@@ -436,6 +481,35 @@ void checkColorSwatch(const ProjectData& p, Validator& v) {
     }
 }
 
+// Checks a word's parts cover it from start to end, in order. Answers
+// whether any is in a rhyme group.
+bool checkParts(const Token& token, const std::string& field, Validator& v) {
+    bool hasRhymes = false;
+    const int length = static_cast<int>(utf8Length(token.text));
+    int expectedFrom = 0;
+    for (std::size_t i = 0; i < token.parts.size(); ++i) {
+        const RhymePart& part = token.parts[i];
+        const std::string partField = field + ".parts[" + std::to_string(i) + "]";
+        if (part.from != expectedFrom || part.to <= part.from || part.to > length) {
+            v.addError(partField, "must cover the word's letters in order, from where the last part ended");
+        }
+        expectedFrom = part.to;
+        if (part.offsetMs < 0) {
+            v.addError(partField + ".offsetMs", "must not be negative");
+        }
+        if (part.rhymeIndex.has_value()) {
+            hasRhymes = true;
+            if (part.rhymeIndex.value() < 0) {
+                v.addError(partField + ".rhymeIndex", "must not be negative");
+            }
+        }
+    }
+    if (!token.parts.empty() && expectedFrom != length) {
+        v.addError(field + ".parts", "must cover the whole word");
+    }
+    return hasRhymes;
+}
+
 void checkTokens(const ProjectData& p, Validator& v, bool required) {
     if (required && p.tokens.empty()) {
         v.addError("tokens", "no lyrics yet; run analyze first");
@@ -462,6 +536,9 @@ void checkTokens(const ProjectData& p, Validator& v, bool required) {
             if (token.rhymeIndex.value() < 0) {
                 v.addError(field + ".rhymeIndex", "must not be negative");
             }
+        }
+        if (checkParts(token, field, v)) {
+            hasRhymes = true;
         }
     }
 

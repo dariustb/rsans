@@ -502,22 +502,36 @@ void Ass::buildHighlights(std::ostringstream& ss) {
 
     for (size_t idx = 0; idx < d_data.tokens.size(); ++idx) {
         const Token& token = d_data.tokens.at(idx);
-        if (!token.rhymeIndex.has_value()) {
-            continue;
-        }
-
-        const int colorIndex = token.rhymeIndex.value() % d_data.colorSwatch.size();
-        const std::string groupName = getGroupNameFromValue(colorIndex);
         // Its position among the lines, which can differ from its line number
         const std::size_t line = d_lineInfo_p->tokenLines.at(idx);
         const std::string& lineText = d_lineInfo_p->lines.at(line);
         const size_t tokenCharPos = d_lineInfo_p->tokenCharPositions.at(idx);
 
-        const std::string textBeforeToken = lineText.substr(0, tokenCharPos);
-        const double tokenX = lineLeftX(lineText) + getStringWidth(textBeforeToken);
+        // A piece of the word, from byte `from` for `length` bytes, highlighted from `startMs`
+        const auto highlight = [&](int rhymeIndex, std::size_t from, std::size_t length, int startMs) {
+            const int colorIndex = rhymeIndex % static_cast<int>(d_data.colorSwatch.size());
+            const std::string textBefore = lineText.substr(0, tokenCharPos) + token.text.substr(0, from);
+            const double x = lineLeftX(lineText) + getStringWidth(textBefore);
+            addLyricEvents(ss, getGroupNameFromValue(colorIndex), Layer::LyricHighlight, startMs, audioLengthMs,
+                           token.text.substr(from, length), static_cast<int>(x), line);
+        };
 
-        addLyricEvents(ss, groupName, Layer::LyricHighlight, token.startMs, audioLengthMs, token.text,
-                       static_cast<int>(tokenX), line);
+        if (token.parts.empty()) {
+            if (token.rhymeIndex.has_value()) {
+                highlight(token.rhymeIndex.value(), 0, token.text.size(), token.startMs);
+            }
+            continue;
+        }
+        // Each part in a group comes on when it's sung, no later than the word's end
+        for (const RhymePart& part : token.parts) {
+            if (!part.rhymeIndex.has_value()) {
+                continue;
+            }
+            const std::size_t from = utf8Offset(token.text, static_cast<std::size_t>(part.from));
+            const std::size_t to = utf8Offset(token.text, static_cast<std::size_t>(part.to));
+            const int startMs = token.startMs + std::clamp(part.offsetMs, 0, std::max(0, token.endMs - token.startMs));
+            highlight(part.rhymeIndex.value(), from, to - from, startMs);
+        }
     }
 }
 
