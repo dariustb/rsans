@@ -25,14 +25,14 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
 - Offline audio processing (no cloud dependency)
 - Accepts WAV, FLAC, OGG, Opus, MP3 and AIFF audio at any sample rate (AAC/M4A is not supported)
 - Word-level timing via offline speech recognition
-- Automatic rhyme detection, with rhyming words color-grouped
+- Automatic rhyme detection, with rhyming words color-grouped, and rhymes inside words marked by hand
 - Karaoke-style word highlighting, with lyrics that scroll smoothly when there are more lines than fit, and can rubberband back to the start so the video loops
 - Colors for the lyrics, the title and artist, the header box and the background (or the app's RSANS-style mesh); lyrics left-aligned or centered
 - Song playback while editing (play, pause, stop)
 - Video export with burned-in visuals using FFmpeg
 - Project checks before each step, listing every missing or invalid setting at once
 - Pickers for installed fonts and for Whisper models, with downloads of missing models
-- Projects saved and loaded as `.rsans` files, with unsaved-changes prompts
+- Projects saved and loaded as `.rsans` files, with autosave (on by default, in the File menu) or unsaved-changes prompts
 - File-driven CLI workflow using the same project files, for scripting
 - Desktop app:
   - The title, artist and cover filled in from the audio file's tags
@@ -198,6 +198,7 @@ A project is a `.rsans` file containing JSON. The desktop app saves projects wit
 | `cmudict` | Pronouncing dictionary, required by `rhyme` |
 | `colorSwatch` | `#RRGGBB` colors for rhyme groups; at least one is needed once there are rhymes |
 | `tokens` | The timed words. Filled in by `analyze`, rhyme groups added by `rhyme`, which replaces any groups they had |
+| `tokens[].parts` | Optional. Rhymes inside a word: pieces covering it in order, each `{"from", "to", "rhymeIndex", "offsetMs"}`. `from` and `to` count characters (`to` not included), `rhymeIndex` is a group or `null`, and `offsetMs` is when the piece is highlighted, after the word starts (no later than its end). With parts, a word is highlighted by its parts instead of its own `rhymeIndex`, and `rhyme` leaves it alone |
 
 What each step needs:
 - **analyze:** `audio.path`, `model.path`

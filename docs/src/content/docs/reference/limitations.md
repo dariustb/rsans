@@ -12,7 +12,7 @@ description: What RSANS doesn't do, or doesn't do yet.
 ## Editing
 
 - Words can be corrected, added, deleted, retimed and moved between lines, but not split or merged.
-- Running **Detect rhymes** again replaces rhyme groups you've set by hand.
+- Running **Detect rhymes** again replaces rhyme groups you've set by hand for whole words. Words split into parts are left as they are.
 
 ## The video
 
