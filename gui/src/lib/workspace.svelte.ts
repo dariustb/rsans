@@ -9,11 +9,16 @@ import { engine, type EngineEvent, type EngineRun } from "./engine";
 import {
   defaultProject,
   formatTime,
+  hasParts,
+  hasRhyme,
+  partsFromMarked,
+  piecesOf,
   validateForAnalyze,
   validateForExport,
   validateForRhyme,
   type EngineStep,
   type ProjectFile,
+  type RhymePart,
   type Token,
   type ValidationError,
 } from "./project";
@@ -83,7 +88,7 @@ export function formatSize(bytes: number): string {
   return bytes >= 1024 * mib ? `${(bytes / (1024 * mib)).toFixed(1)} GiB` : `${Math.round(bytes / mib)} MiB`;
 }
 
-// "base.en ✓", "medium.en (1.5 GiB)" or "large-v3-q5_0 (~1.1 GiB)", as the terminal UI labels them
+// "base.en ✓", "medium.en (1.5 GiB)" or "large-v3-q5_0 (~1.1 GiB)"
 export function modelLabel(model: WhisperModel): string {
   if (model.installed) {
     return `${model.name} ✓`;
@@ -111,8 +116,10 @@ type DownloadEvent =
   | { event: "error"; message: string }
   | { event: "cancelled" };
 
-type SettingName = "ffmpegPath" | "whisperDir" | "cmudictPath";
+type SettingName = "ffmpegPath" | "whisperDir" | "cmudictPath" | "autosave";
 const SETTING_SAVE_DELAY_MS = 500;
+// How long after the last change a project is saved, with autosave on
+const AUTOSAVE_DELAY_MS = 2000;
 // How long a typed audio path is left before its tags are read
 const AUDIO_TAGS_DELAY_MS = 400;
 
@@ -168,7 +175,7 @@ export interface ConfirmRequest {
   cancel?: () => void;
 }
 
-// --- Project files, named as the terminal UI names them
+// --- Project files
 
 const PROJECT_EXTENSION = ".rsans";
 
@@ -253,9 +260,9 @@ class Workspace {
   exportedPath = $state(""); // The video the last export wrote, whatever the path is changed to since
 
   // Settings of this computer rather than the project
-  // Settings of this computer, shared with the terminal UI through
+  // Settings of this computer, kept in
   // ~/.config/rsans/settings.json. These are the values in use.
-  settings = $state({ ffmpegPath: "ffmpeg", whisperDir: "" });
+  settings = $state({ ffmpegPath: "ffmpeg", whisperDir: "", autosave: true });
   private settingTimers = new Map<SettingName, ReturnType<typeof setTimeout>>();
 
   // The models installed in engine/models or offered by the whisper.cpp folder, and the one downloading
@@ -270,16 +277,19 @@ class Workspace {
   notice = $state("");
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   private audioTagsTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaving = false;
 
   readonly engineConnected = engine.connected;
 
   // --- What's derived from the project
 
-  dirty = $derived(this.project !== null && JSON.stringify(this.project) !== this.savedSnapshot);
+  private projectJson = $derived(this.project === null ? null : JSON.stringify(this.project));
+  dirty = $derived(this.projectJson !== null && this.projectJson !== this.savedSnapshot);
   running = $derived(this.run?.status === "running" || this.run?.status === "paused");
   tokens = $derived<Token[]>(this.project?.tokens ?? []);
   lineCount = $derived(new Set(this.tokens.map((t) => t.lineIndex)).size);
-  hasRhymes = $derived(this.tokens.some((t) => t.rhymeIndex !== null));
+  hasRhymes = $derived(this.tokens.some(hasRhyme));
 
   // What Undo and Redo would do, or null if there's nothing to (or a step is running)
   private ownHistory = $derived(this.history.project === this.project ? this.history : null);
@@ -320,15 +330,24 @@ class Workspace {
       (this.durationMs > 0 || (this.player !== null && this.project.audio.path.trim() !== "")),
   );
 
-  // Rhyme groups in use, with the indexes of their words
+  // Rhyme groups in use, with the indexes of their words (each once) and what's
+  // in them: whole words, or the parts of words in them
   groups = $derived.by(() => {
-    const groups = new Map<number, number[]>();
+    const groups = new Map<number, { words: number[]; names: string[] }>();
     this.tokens.forEach((token, i) => {
-      if (token.rhymeIndex !== null) {
-        groups.set(token.rhymeIndex, [...(groups.get(token.rhymeIndex) ?? []), i]);
+      for (const piece of piecesOf(token)) {
+        if (piece.group === null) {
+          continue;
+        }
+        const entry = groups.get(piece.group) ?? { words: [], names: [] };
+        if (entry.words.at(-1) !== i) {
+          entry.words.push(i);
+        }
+        entry.names.push(piece.text);
+        groups.set(piece.group, entry);
       }
     });
-    return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([group, words]) => ({ group, words }));
+    return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([group, entry]) => ({ group, ...entry }));
   });
 
   displayName = $derived.by(() => {
@@ -396,17 +415,26 @@ class Workspace {
       action();
       return;
     }
-    this.confirm = {
-      title: `Save changes to ${this.displayName}?`,
-      body: "Your changes will be lost if you don't save them.",
-      confirmLabel: "Save",
-      action: async () => {
-        if (await this.save()) {
-          action();
-        }
-      },
-      alternative: { label: "Don't save", action },
+    const ask = () => {
+      this.confirm = {
+        title: `Save changes to ${this.displayName}?`,
+        body: "Your changes will be lost if you don't save them.",
+        confirmLabel: "Save",
+        action: async () => {
+          if (await this.save()) {
+            action();
+          }
+        },
+        alternative: { label: "Don't save", action },
+      };
     };
+    // With autosave on, changes not saved yet are saved now rather than asked
+    // about. If that fails, it asks after all.
+    if (this.filePath && this.settings.autosave && isTauri()) {
+      void this.writeProject(this.filePath, true, true).then((saved) => (saved ? action() : ask()));
+      return;
+    }
+    ask();
   }
 
   acceptConfirm() {
@@ -496,6 +524,33 @@ class Workspace {
     return this.writeProject(this.filePath, true);
   }
 
+  // Saves quietly to the project's file: no message unless it fails
+  private async autosave() {
+    this.autosaveTimer = null;
+    const path = this.filePath;
+    if (!path || !this.dirty || !this.settings.autosave) {
+      return;
+    }
+    if (this.autosaving) {
+      // Changed while saving: try again once that save is done
+      this.autosaveTimer = setTimeout(() => void this.autosave(), AUTOSAVE_DELAY_MS);
+      return;
+    }
+    this.autosaving = true;
+    try {
+      await this.writeProject(path, true, true);
+    } finally {
+      this.autosaving = false;
+    }
+  }
+
+  // Turns autosave on or off, for every project on this computer
+  setAutosave(on: boolean) {
+    this.settings.autosave = on;
+    this.saveSettingSoon("autosave", String(on));
+    this.notify(on ? "Autosave is on: projects are saved shortly after each change." : "Autosave is off: save with Ctrl+S.");
+  }
+
   // Saves to a file chosen now, which becomes the project's file
   async saveAs(): Promise<boolean> {
     if (!this.project) {
@@ -529,7 +584,7 @@ class Workspace {
     return folder ? `${folder}/${name}` : name;
   }
 
-  private async writeProject(path: string, replace: boolean): Promise<boolean> {
+  private async writeProject(path: string, replace: boolean, quiet = false): Promise<boolean> {
     if (!this.project) {
       return false;
     }
@@ -552,10 +607,16 @@ class Workspace {
       this.notify(errorText(error));
       return false;
     }
+    // A file chosen in the meantime (Save as, another project) wins
+    if (quiet && this.filePath !== path) {
+      return true;
+    }
     this.filePath = path;
     this.fileName = baseName(path);
     this.savedSnapshot = snapshot;
-    this.notify(`Saved ${baseName(path)}`);
+    if (!quiet) {
+      this.notify(`Saved ${baseName(path)}`);
+    }
     return true;
   }
 
@@ -796,20 +857,97 @@ class Workspace {
     }
   }
 
+  // A word split into parts goes back to whole and unhighlighted when its
+  // text changes: the parts were marked on the old letters
   setWordText(index: number, text: string) {
     const token = this.tokens[index];
     if (token && !this.running && token.text !== text) {
       this.remember("edit word", `text:${token.id}`);
+      if (hasParts(token)) {
+        delete token.parts;
+        token.rhymeIndex = null;
+      }
       token.text = text;
       this.wordsChanged();
     }
   }
 
+  // Highlights the word whole in a group, or not at all, instead of in parts
   setWordRhyme(index: number, group: number | null) {
     const token = this.tokens[index];
-    if (token && !this.running && token.rhymeIndex !== group) {
+    if (token && !this.running && (token.rhymeIndex !== group || hasParts(token))) {
       this.remember("change rhyme group");
+      delete token.parts;
       token.rhymeIndex = group;
+      this.exported = false;
+    }
+  }
+
+  // --- Rhymes inside words
+
+  // Splits the word into parts at the markers in "Super|stition". Parts with
+  // the same letters as before keep their group and timing. One piece, with
+  // no marker, makes it whole again. Answers whether the marking was usable.
+  setWordParts(index: number, marked: string): boolean {
+    const token = this.tokens[index];
+    if (!token || this.running) {
+      return false;
+    }
+    const parts = partsFromMarked(token, marked);
+    if (!parts) {
+      return false;
+    }
+    if (parts.length === 1) {
+      if (hasParts(token)) {
+        this.remember("join word parts");
+        delete token.parts;
+        this.exported = false;
+      }
+      return true;
+    }
+    if (JSON.stringify(parts) === JSON.stringify(token.parts ?? [])) {
+      return true;
+    }
+    this.remember(hasParts(token) ? "change word parts" : "split word into parts");
+    token.parts = parts;
+    token.rhymeIndex = null;
+    this.exported = false;
+    return true;
+  }
+
+  setPartRhyme(index: number, part: number, group: number | null) {
+    const target = this.tokens[index]?.parts?.[part];
+    if (target && !this.running && target.rhymeIndex !== group) {
+      this.remember("change part's rhyme group");
+      target.rhymeIndex = group;
+      this.exported = false;
+    }
+  }
+
+  // Moves when a part comes on, within its word
+  nudgePart(index: number, part: number, deltaMs: number) {
+    const token = this.tokens[index];
+    const target = token?.parts?.[part];
+    if (!token || !target || this.running) {
+      return;
+    }
+    this.setPartOffset(token, target, target.offsetMs + deltaMs, `nudge-part:${token.id}:${part}`);
+  }
+
+  // Sets when a part comes on to the playhead, within its word
+  setPartStartAtPlayhead(index: number, part: number) {
+    const token = this.tokens[index];
+    const target = token?.parts?.[part];
+    if (token && target && !this.running) {
+      this.setPartOffset(token, target, this.playheadMs - token.startMs, null);
+    }
+  }
+
+  private setPartOffset(token: Token, part: RhymePart, offsetMs: number, key: string | null) {
+    const clamped = Math.round(Math.min(Math.max(offsetMs, 0), Math.max(token.endMs - token.startMs, 0)));
+    if (clamped !== part.offsetMs) {
+      this.remember("time word part", key);
+      part.offsetMs = clamped;
       this.exported = false;
     }
   }
@@ -828,6 +966,7 @@ class Workspace {
         this.remember("remove all rhymes");
         for (const token of this.tokens) {
           token.rhymeIndex = null;
+          delete token.parts;
         }
         this.rhymesOutOfDate = false;
         this.exported = false;
@@ -836,7 +975,7 @@ class Workspace {
   }
 
   newRhymeGroup(): number {
-    return this.tokens.reduce((next, t) => Math.max(next, (t.rhymeIndex ?? -1) + 1), 0);
+    return this.tokens.reduce((next, t) => Math.max(next, t.rhymeIndex ?? -1, ...(t.parts ?? []).map((p) => p.rhymeIndex ?? -1)), -1) + 1;
   }
 
   nudgeWord(index: number, what: "start" | "end" | "move", deltaMs: number) {
@@ -1203,8 +1342,8 @@ class Workspace {
       return;
     }
     try {
-      const settings = await invoke<{ ffmpegPath: string; whisperDir: string }>("load_settings");
-      this.settings = { ffmpegPath: settings.ffmpegPath, whisperDir: settings.whisperDir };
+      const settings = await invoke<{ ffmpegPath: string; whisperDir: string; autosave: boolean }>("load_settings");
+      this.settings = { ffmpegPath: settings.ffmpegPath, whisperDir: settings.whisperDir, autosave: settings.autosave };
     } catch (error) {
       this.notify(`Couldn't read the settings: ${errorText(error)}`);
     }
@@ -1212,7 +1351,7 @@ class Workspace {
   }
 
   // Changes a setting and saves it shortly after typing stops. Only the setting
-  // edited is saved, as in the terminal UI.
+  // edited is saved.
   setSetting(name: "ffmpegPath" | "whisperDir", value: string) {
     this.settings[name] = value;
     this.saveSettingSoon(name, value);
@@ -1358,6 +1497,21 @@ class Workspace {
         if (edited && cmudict) {
           untrack(() => this.saveSettingSoon("cmudictPath", cmudict));
         }
+      });
+      // With autosave on, a project that has a file is saved to it shortly
+      // after the last change. A new one is saved the first time by hand.
+      $effect(() => {
+        void this.projectJson;
+        const due = this.dirty && this.filePath !== null && this.settings.autosave && isTauri();
+        untrack(() => {
+          if (this.autosaveTimer) {
+            clearTimeout(this.autosaveTimer);
+            this.autosaveTimer = null;
+          }
+          if (due) {
+            this.autosaveTimer = setTimeout(() => void this.autosave(), AUTOSAVE_DELAY_MS);
+          }
+        });
       });
       // Choosing an audio file fills the title, artist and cover from its tags.
       // Opening a project doesn't count as choosing its audio.

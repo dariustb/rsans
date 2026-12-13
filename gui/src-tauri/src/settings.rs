@@ -1,5 +1,5 @@
-//! Settings that belong to this computer rather than a project, shared with the
-//! terminal UI: `$XDG_CONFIG_HOME/rsans/settings.json`, else
+//! Settings that belong to this computer rather than a project:
+//! `$XDG_CONFIG_HOME/rsans/settings.json`, else
 //! `~/.config/rsans/settings.json`. An empty or missing value means "not set".
 
 use std::io::Write;
@@ -12,12 +12,21 @@ use serde_json::Value;
 /// default the copy CMake fetched to build the engine.
 const BUILT_WHISPER_DIR: &str = env!("RSANS_WHISPER_CPP_DIR");
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub ffmpeg_path: String,
     pub whisper_dir: String,
     pub cmudict_path: String,
+    /// Saves a project to its file shortly after each change. On unless turned
+    /// off, and only written when it's off.
+    pub autosave: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { ffmpeg_path: String::new(), whisper_dir: String::new(), cmudict_path: String::new(), autosave: true }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -26,6 +35,7 @@ pub enum Setting {
     FfmpegPath,
     WhisperDir,
     CmudictPath,
+    Autosave,
 }
 
 pub fn settings_path() -> Option<PathBuf> {
@@ -35,7 +45,7 @@ pub fn settings_path() -> Option<PathBuf> {
         .map(|config| config.join("rsans").join("settings.json"))
 }
 
-/// A path with a leading `~` made the home folder, as the terminal UI reads them.
+/// A path with a leading `~` made the home folder.
 pub fn expand_home(path: &str) -> PathBuf {
     let home = std::env::var_os("HOME").filter(|home| !home.is_empty());
     match (path, home) {
@@ -45,8 +55,8 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-/// The saved settings. A missing file gives none; so does a damaged one, as in
-/// the terminal UI, and a value of the wrong type is skipped.
+/// The saved settings. A missing file gives none; so does a damaged one, and a
+/// value of the wrong type is skipped.
 fn load(path: &Path) -> Settings {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Settings::default();
@@ -59,10 +69,11 @@ fn load(path: &Path) -> Settings {
         ffmpeg_path: text_of("ffmpegPath"),
         whisper_dir: text_of("whisperDir"),
         cmudict_path: text_of("cmudictPath"),
+        autosave: saved.get("autosave").and_then(Value::as_bool).unwrap_or(true),
     }
 }
 
-/// Written as the terminal UI writes it: only the values that are set, indented
+/// Written with only the values that are set, indented
 /// by four, through a temporary file renamed into place.
 fn save(path: &Path, settings: &Settings) -> Result<(), String> {
     let mut saved = serde_json::Map::new();
@@ -74,6 +85,9 @@ fn save(path: &Path, settings: &Settings) -> Result<(), String> {
         if !value.is_empty() {
             saved.insert(key.to_owned(), Value::String(value.clone()));
         }
+    }
+    if !settings.autosave {
+        saved.insert("autosave".to_owned(), Value::Bool(false));
     }
     let mut text = Vec::new();
     let formatter = serde_json::ser::PrettyFormatter::with_indent(b"    ");
@@ -105,7 +119,7 @@ fn whisper_override() -> Option<String> {
 }
 
 /// What's in use now. `$WHISPER_CPP_DIR` wins over the saved folder for the
-/// session it's given in, as it does in the terminal UI.
+/// session it's given in.
 fn in_use(saved: Settings) -> Settings {
     Settings {
         ffmpeg_path: if saved.ffmpeg_path.is_empty() { "ffmpeg".to_owned() } else { saved.ffmpeg_path },
@@ -113,6 +127,7 @@ fn in_use(saved: Settings) -> Settings {
             .or_else(|| Some(saved.whisper_dir).filter(|dir| !dir.is_empty()))
             .unwrap_or_else(|| BUILT_WHISPER_DIR.to_owned()),
         cmudict_path: Some(saved.cmudict_path).filter(|path| Path::new(path).is_file()).unwrap_or_default(),
+        autosave: saved.autosave,
     }
 }
 
@@ -138,6 +153,7 @@ fn save_one(path: &Path, setting: Setting, value: &str) -> Result<(), String> {
         Setting::WhisperDir => settings.whisper_dir = value,
         Setting::CmudictPath if !Path::new(&value).is_file() => return Ok(()),
         Setting::CmudictPath => settings.cmudict_path = value,
+        Setting::Autosave => settings.autosave = value != "false",
     }
     save(path, &settings)
 }
@@ -191,6 +207,18 @@ mod tests {
         assert_eq!(load(&path), Settings::default());
         std::fs::write(&path, r#"{"ffmpegPath": 3, "whisperDir": "/w"}"#).unwrap();
         assert_eq!(load(&path), Settings { whisper_dir: "/w".to_owned(), ..Settings::default() });
+    }
+
+    #[test]
+    fn autosave_is_on_unless_turned_off() {
+        let path = temp_file("autosave");
+        assert!(load(&path).autosave);
+        save_one(&path, Setting::Autosave, "false").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\n    \"autosave\": false\n}\n");
+        assert!(!load(&path).autosave);
+        save_one(&path, Setting::Autosave, "true").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}\n");
+        assert!(load(&path).autosave);
     }
 
     #[test]

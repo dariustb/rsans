@@ -1,5 +1,15 @@
 // The project, exactly as it's stored in a .rsans file and read by the engine.
 
+// A piece of a word, for rhymes inside words: "stition" in "Superstition". A
+// word's parts cover it from start to end, in order, and with any of them in a
+// rhyme group they're highlighted in place of the whole word.
+export interface RhymePart {
+  from: number; // Its letters, from..to (not including to), counted in characters
+  to: number;
+  rhymeIndex: number | null;
+  offsetMs: number; // When it's sung: this long after the word starts, up to its end
+}
+
 export interface Token {
   id: number;
   text: string;
@@ -9,6 +19,7 @@ export interface Token {
   rhymeIndex: number | null;
   anchored?: boolean; // Its start was set by hand, so syncing other words never moves it
   endSet?: boolean; // Its end was set by hand, so it can stop short of the next word's start
+  parts?: RhymePart[]; // Its pieces, for rhymes inside it. Left out for a word highlighted whole.
 }
 
 export type LyricAlign = "left" | "center";
@@ -190,7 +201,7 @@ function checkColors(p: ProjectFile, errors: ValidationError[]) {
       errors.push({ field: `colorSwatch[${i}]`, message: `must be a #RRGGBB color, got: ${color}` });
     }
   });
-  if (p.tokens.some((t) => t.rhymeIndex !== null) && p.colorSwatch.length === 0) {
+  if (p.tokens.some(hasRhyme) && p.colorSwatch.length === 0) {
     errors.push({ field: "colorSwatch", message: "needs at least one color when words have rhyme groups" });
   }
 }
@@ -222,6 +233,84 @@ export function validateForExport(p: ProjectFile): ValidationError[] {
 // with its rhyme group in the GUI.
 export function isComma(token: Token): boolean {
   return token.text === ",";
+}
+
+// --- Rhymes inside words
+
+// A word's characters, so accented letters and emoji count once, as in the engine
+export function charsOf(text: string): string[] {
+  return Array.from(text);
+}
+
+export function hasParts(token: Token): boolean {
+  return (token.parts?.length ?? 0) > 0;
+}
+
+// Whether the word is highlighted at all, whole or in parts
+export function hasRhyme(token: Token): boolean {
+  return hasParts(token) ? token.parts!.some((part) => part.rhymeIndex !== null) : token.rhymeIndex !== null;
+}
+
+// The rhyme groups the word is in, whole or in parts, each once
+export function rhymeGroupsOf(token: Token): number[] {
+  const groups = hasParts(token) ? token.parts!.map((part) => part.rhymeIndex) : [token.rhymeIndex];
+  return [...new Set(groups.filter((group): group is number => group !== null))];
+}
+
+export function partText(token: Token, part: RhymePart): string {
+  return charsOf(token.text).slice(part.from, part.to).join("");
+}
+
+// When a part comes on: its offset into the word, no later than the word's end
+export function partStartMs(token: Token, part: RhymePart): number {
+  return token.startMs + Math.min(Math.max(part.offsetMs, 0), Math.max(token.endMs - token.startMs, 0));
+}
+
+// The marker between parts when they're typed: "Super|stition"
+export const PART_MARKER = "|";
+
+// The word with a marker between its parts, or just the word
+export function markedParts(token: Token): string {
+  if (!hasParts(token)) {
+    return token.text;
+  }
+  return token.parts!.map((part) => partText(token, part)).join(PART_MARKER);
+}
+
+// The pieces of a word marked with "|", if they make up the word, in order,
+// with no empty ones. Existing parts with the same letters keep their group
+// and timing; new ones start where their letters fall within the word.
+export function partsFromMarked(token: Token, marked: string): RhymePart[] | null {
+  const pieces = marked.split(PART_MARKER);
+  if (pieces.some((piece) => piece === "") || pieces.join("") !== token.text) {
+    return null;
+  }
+  const length = charsOf(token.text).length;
+  const duration = Math.max(token.endMs - token.startMs, 0);
+  const parts: RhymePart[] = [];
+  let from = 0;
+  for (const piece of pieces) {
+    const to = from + charsOf(piece).length;
+    const kept = token.parts?.find((part) => part.from === from && part.to === to);
+    parts.push(kept ? { ...kept } : { from, to, rhymeIndex: null, offsetMs: Math.round((duration * from) / length) });
+    from = to;
+  }
+  return parts;
+}
+
+// How a word is drawn: its pieces, each with the group it's highlighted in (if
+// any) and when that comes on. A word highlighted whole is one piece.
+export interface WordPiece {
+  text: string;
+  group: number | null;
+  startMs: number;
+}
+
+export function piecesOf(token: Token): WordPiece[] {
+  if (!hasParts(token)) {
+    return [{ text: token.text, group: token.rhymeIndex, startMs: token.startMs }];
+  }
+  return token.parts!.map((part) => ({ text: partText(token, part), group: part.rhymeIndex, startMs: partStartMs(token, part) }));
 }
 
 // A rhyme group's color. Groups wrap around the swatch, as they do in the video.

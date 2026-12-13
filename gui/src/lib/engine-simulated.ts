@@ -44,7 +44,11 @@ function rhymeKey(word: string): string {
 
 function detectRhymes(tokens: Token[]): Token[] {
   const groups = new Map<string, number[]>();
+  // Words split into parts were grouped by hand, as in the engine, so they're left as they are
   tokens.forEach((token, i) => {
+    if (token.parts?.length) {
+      return;
+    }
     const key = rhymeKey(token.text);
     if (key.length >= 2) {
       groups.set(key, [...(groups.get(key) ?? []), i]);

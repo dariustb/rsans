@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flushSync } from "svelte";
   import { ws } from "#lib/workspace.svelte.ts";
-  import { formatTime, groupColor, isComma, textOn } from "#lib/project.ts";
+  import { formatTime, groupColor, hasParts, isComma, piecesOf, textOn, type Token } from "#lib/project.ts";
   import Icon from "./Icon.svelte";
 
   const EMPTY_SECONDS = 60;
@@ -117,6 +117,24 @@
       }
     }
   });
+
+  // A word in parts, on the timeline: each part's color from when it comes on
+  // to when the next one does, or plain where it's in no group
+  function partsBackground(token: Token, swatch: string[]): string | null {
+    const length = Math.max(token.endMs - token.startMs, 1);
+    const stops: string[] = [];
+    const pieces = piecesOf(token);
+    if (pieces.every((piece) => piece.group === null)) {
+      return null;
+    }
+    pieces.forEach((piece, i) => {
+      const color = piece.group !== null ? groupColor(swatch, piece.group) : "var(--color-hover)";
+      const from = ((piece.startMs - token.startMs) / length) * 100;
+      const to = i + 1 < pieces.length ? ((pieces[i + 1].startMs - token.startMs) / length) * 100 : 100;
+      stops.push(`${color} ${from}%`, `${color} ${Math.max(from, to)}%`);
+    });
+    return `linear-gradient(to right, ${stops.join(", ")})`;
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -169,15 +187,18 @@
       <div class="absolute inset-x-0 bottom-0 top-5" onclick={seekFromPointer}>
         {#if ws.project}
           {#each ws.tokens as token, index (token.id)}
-            {@const color = token.rhymeIndex !== null && !isComma(token) ? groupColor(ws.project.colorSwatch, token.rhymeIndex) : null}
+            {@const color = token.rhymeIndex !== null && !hasParts(token) && !isComma(token) ? groupColor(ws.project.colorSwatch, token.rhymeIndex) : null}
+            {@const partsFill = hasParts(token) ? partsBackground(token, ws.project.colorSwatch) : null}
+            {@const firstGroup = piecesOf(token).find((piece) => piece.group !== null)?.group ?? null}
+            {@const textColor = color ?? (partsFill && firstGroup !== null ? groupColor(ws.project.colorSwatch, firstGroup) : null)}
             <button
               tabindex="-1"
               title={token.anchored ? `${token.text} (start set by hand)` : token.text}
               class="absolute top-3 flex h-7 items-center overflow-hidden whitespace-nowrap rounded-[2px] px-1 text-[0.8077rem] {ws.selectedWord === index ? 'outline-2 outline-accent' : ''} {color ? '' : 'bg-hover text-fg'} {token.anchored ? 'border-l-2 border-focus' : ''}"
               style:left="{(token.startMs / 1000) * pxPerSecond}px"
               style:width="{Math.max(((token.endMs - token.startMs) / 1000) * pxPerSecond, 2)}px"
-              style:background={color}
-              style:color={color ? textOn(color) : undefined}
+              style:background={partsFill ?? color}
+              style:color={textColor ? textOn(textColor) : undefined}
               onclick={(event) => {
                 event.stopPropagation();
                 ws.selectWord(index);
