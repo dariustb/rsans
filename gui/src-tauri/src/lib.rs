@@ -134,7 +134,7 @@ fn open_video(path: String) -> Result<(), String> {
 }
 
 /// The web pages the app links to, and the only ones `open_link` opens
-const LINKS: [&str; 1] = ["https://buymeacoffee.com/sleepy"];
+const LINKS: [&str; 2] = ["https://buymeacoffee.com/sleepy", "https://github.com/dariustb/rsans"];
 
 /// Opens one of the app's links in the default browser. The webview itself
 /// never leaves the app, and no other address is opened.

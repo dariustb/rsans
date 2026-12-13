@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
 
   const COFFEE = "https://buymeacoffee.com/sleepy";
+  const REPO = "https://github.com/dariustb/rsans";
 
   // In the app, links open in the browser rather than in the app's own window
   function openLink(event: MouseEvent, url: string) {
@@ -42,8 +43,21 @@
       {#if value}<p class="tabular mt-2 text-dim">Version {value}</p>{/if}
     {/await}
     <p class="mt-4">Lyric annotation editor and visualizer.</p>
-    <p class="mt-4 text-faint">© 2026 Darius Brown</p>
-    <p class="mt-0.5 select-text font-mono text-[0.8462rem] text-faint">github.com/dariustb/rsans</p>
+    <!-- The copyright, with the link to the repository beside it -->
+    <div class="mt-3 flex items-center gap-1 text-faint">
+      <p>© 2026 Darius Brown</p>
+      <a
+        href={REPO}
+        target="_blank"
+        rel="noreferrer"
+        class="btn btn-icon h-7! w-7! border-transparent bg-transparent text-faint hover:text-fg"
+        aria-label="RSANS on GitHub"
+        title="RSANS on GitHub"
+        onclick={(event) => openLink(event, REPO)}
+      >
+        <Icon name="github" size={18} />
+      </a>
+    </div>
     <a
       href={COFFEE}
       target="_blank"
