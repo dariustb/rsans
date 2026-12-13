@@ -48,12 +48,13 @@ class Ass {
     double d_leftMargin;
 
     // Scrolling, when there are more lines than fit between d_topMargin and the
-    // bottom margin: from each step's start, the lyrics are moved up by its
-    // offset in lines, sliding there over SCROLL_MS. One step at 0 (offset 0)
-    // means they all fit and don't scroll.
+    // bottom margin: at each step's start the lyrics are moved up by its offset
+    // in lines (less than 0 is further down), and between steps they glide
+    // steadily from one offset to the next. One step at 0 (offset 0) means they
+    // don't scroll.
     struct ScrollStep {
         int64_t startMs;
-        int offset;
+        double offset;
     };
     std::vector<ScrollStep> d_scroll;
     int d_visibleLines = 0;
@@ -185,7 +186,7 @@ struct Ass::Dialogue {
 
     // Overrides
     int posX;
-    int posY;
+    double posY;  // Scrolling lyrics sit between pixels, so they glide smoothly
     TextWrap textWrap = NoWrap;
 
     // Box-drawing Overrides
@@ -195,13 +196,14 @@ struct Ass::Dialogue {
     // Scrolling: slides from posX/posY to moveToX/moveToY between moveStart and
     // moveEnd (ms from the event's start), and shows only inside the clip
     bool moves = false;
-    int moveToX = 0, moveToY = 0, moveStart = 0, moveEnd = 0;
+    int moveToX = 0, moveStart = 0, moveEnd = 0;
+    double moveToY = 0;
     bool clipped = false;
     int clipX1 = 0, clipY1 = 0, clipX2 = 0, clipY2 = 0;
 
     Dialogue() = delete;
     Dialogue(const std::string& styleName, const int layer, const int64_t startTime, const int64_t endTime,
-        const std::string text, const int posX, const int posY);
+        const std::string text, const int posX, const double posY);
     Dialogue(const std::string& styleName, const int layer, const int64_t startTime, const int64_t endTime,
         const int posX, const int posY, const int width, const int height); // Constructor for header background dialogue
     

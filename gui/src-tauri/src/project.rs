@@ -1,5 +1,5 @@
 //! Opening and saving project files: `.rsans` files with JSON inside, in the
-//! same format the engine and the terminal UI read and write.
+//! same format the engine reads and writes.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

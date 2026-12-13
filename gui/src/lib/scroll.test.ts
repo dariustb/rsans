@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planScroll, scrollOffsetAt, type ScrollPlan } from "./scroll";
+import { planScroll, rubberbandLeft, scrollOffsetAt, type ScrollPlan } from "./scroll";
 
 // The same layout as the engine's scroll tests (tests/rsans_ass.t.cpp): the
 // lyrics start at 1155 on a 1920-tall video with 60 between lines, so 11 fit
@@ -8,59 +8,18 @@ const TOP = 1155;
 const HEIGHT = 1920;
 const LINE_HEIGHT = 60;
 
-// A line every half second
+// A line every half second, each sung for 400ms, in a 10.5s song
 function lineStarts(count: number): number[] {
   return Array.from({ length: count }, (_, i) => i * 500);
 }
 
-function plan(starts: number[]): ScrollPlan {
-  return planScroll(starts, TOP, HEIGHT, LINE_HEIGHT);
+function plan(starts: number[], lyricsEnd = 9900, songEnd = 10_500, rubberband = true): ScrollPlan {
+  return planScroll(starts, lyricsEnd, songEnd, TOP, HEIGHT, LINE_HEIGHT, rubberband);
 }
 
 describe("planScroll", () => {
   it("doesn't scroll lines that fit", () => {
     expect(plan(lineStarts(11))).toEqual({ visibleLines: 11, overflows: false, steps: [{ startMs: 0, offset: 0 }] });
-  });
-
-  it("keeps the sung line a third of the way down until the last line reaches the bottom", () => {
-    // As the engine: the fifth line (2s) starts the scrolling, and the 13th (6s)
-    // brings the last of twenty lines to the bottom
-    const result = plan(lineStarts(20));
-    expect(result.visibleLines).toBe(11);
-    expect(result.overflows).toBe(true);
-    expect(result.steps).toEqual([
-      { startMs: 0, offset: 0 },
-      { startMs: 2000, offset: 1 },
-      { startMs: 2500, offset: 2 },
-      { startMs: 3000, offset: 3 },
-      { startMs: 3500, offset: 4 },
-      { startMs: 4000, offset: 5 },
-      { startMs: 4500, offset: 6 },
-      { startMs: 5000, offset: 7 },
-      { startMs: 5500, offset: 8 },
-      { startMs: 6000, offset: 9 },
-    ]);
-  });
-
-  it("scrolls lines that start together as one step", () => {
-    const starts = lineStarts(20);
-    starts[5] = 2000;
-    const { steps } = plan(starts);
-    expect(steps.slice(0, 3)).toEqual([
-      { startMs: 0, offset: 0 },
-      { startMs: 2000, offset: 2 },
-      { startMs: 3000, offset: 3 },
-    ]);
-  });
-
-  it("never steps back in time for a line that starts before the one above it", () => {
-    const starts = lineStarts(20);
-    starts[5] = 1000; // Out of order, as badly synced words can be
-    const { steps } = plan(starts);
-    expect(steps[1]).toEqual({ startMs: 2000, offset: 2 });
-    for (let i = 1; i < steps.length; i++) {
-      expect(steps[i].startMs).toBeGreaterThan(steps[i - 1].startMs);
-    }
   });
 
   it("opens on the first lines and doesn't scroll untimed lyrics", () => {
@@ -70,42 +29,76 @@ describe("planScroll", () => {
   });
 
   it("shows at least one line however little room there is", () => {
-    expect(planScroll(lineStarts(3), 1900, HEIGHT, LINE_HEIGHT).visibleLines).toBe(1);
+    expect(planScroll(lineStarts(3), 1400, 1500, 1900, HEIGHT, LINE_HEIGHT).visibleLines).toBe(1);
+  });
+
+  it("starts further down, and rubberbands back there at the very end", () => {
+    const { steps } = plan(lineStarts(20), 9900, 15_000);
+    expect(steps[0]).toEqual({ startMs: 0, offset: -3 });
+    expect(steps[1].startMs).toBe(9900);
+    expect(steps[1].offset).toBeCloseTo(16.8);
+    expect(steps.find((step) => step.startMs === 13_500)?.offset).toBeCloseTo(17.8); // Still until the return
+    expect(Math.min(...steps.map(({ offset }) => offset))).toBeLessThan(-4); // Overshoots by more than a line
+    expect(steps[steps.length - 1]).toEqual({ startMs: 15_000, offset: -3 });
+  });
+
+  it("shortens the return to keep some time still after the last word", () => {
+    const { steps } = plan(lineStarts(20), 9900, 12_000);
+    expect(steps.find((step) => step.startMs === 11_500)?.offset).toBeCloseTo(17.8);
+    expect(steps[steps.length - 1]).toEqual({ startMs: 12_000, offset: -3 });
+  });
+
+  it("stays where the last words leave it without rubberband", () => {
+    const { steps } = plan(lineStarts(20), 9900, 15_000, false);
+    expect(steps.every(({ offset }) => offset >= -3)).toBe(true);
+    expect(steps[steps.length - 1].offset).toBeCloseTo(17.8);
+  });
+
+  it("slows to a stop by the end when there's no time to go back", () => {
+    const { steps } = plan(lineStarts(20), 9900, 9950);
+    expect(steps.every(({ offset }) => offset >= -3)).toBe(true);
+    expect(steps[steps.length - 1].offset).toBeCloseTo(17.8);
+  });
+});
+
+describe("rubberbandLeft", () => {
+  it("snaps back past the start, swings back and lands on it", () => {
+    expect(rubberbandLeft(0)).toBe(1);
+    expect(rubberbandLeft(0.4)).toBeLessThan(-0.1);
+    expect(rubberbandLeft(0.8)).toBeGreaterThan(0);
+    expect(rubberbandLeft(1)).toBeCloseTo(0, 10);
   });
 });
 
 describe("scrollOffsetAt", () => {
   const twenty = plan(lineStarts(20));
 
-  it("is the opening view before the first step", () => {
-    expect(scrollOffsetAt(twenty, 0)).toBe(0);
-    expect(scrollOffsetAt(twenty, 1999)).toBe(0);
+  it("has each line a third of the way down as it starts", () => {
+    for (let line = 0; line < 20; line++) {
+      expect(line - scrollOffsetAt(twenty, line * 500)).toBeCloseTo(3);
+    }
   });
 
-  it("slides up a line over 300ms", () => {
-    expect(scrollOffsetAt(twenty, 2000)).toBe(0);
-    expect(scrollOffsetAt(twenty, 2150)).toBeCloseTo(0.5);
-    expect(scrollOffsetAt(twenty, 2300)).toBe(1);
-    expect(scrollOffsetAt(twenty, 2499)).toBe(1);
+  it("scrolls at one speed until the last word", () => {
+    expect(scrollOffsetAt(twenty, 1250) - scrollOffsetAt(twenty, 1000)).toBeCloseTo(0.5);
+    expect(scrollOffsetAt(twenty, 9750) - scrollOffsetAt(twenty, 9500)).toBeCloseTo(0.5);
   });
 
-  it("stays at the last step's offset to the end", () => {
-    expect(scrollOffsetAt(twenty, 6300)).toBe(9);
-    expect(scrollOffsetAt(twenty, 60_000)).toBe(9);
+  it("fits the speed to lines that come unevenly", () => {
+    const starts = lineStarts(20);
+    starts[5] = 2000; // Early, with the fifth
+    const uneven = plan(starts);
+    const speed = scrollOffsetAt(uneven, 1000) - scrollOffsetAt(uneven, 0);
+    expect(scrollOffsetAt(uneven, 9000) - scrollOffsetAt(uneven, 8000)).toBeCloseTo(speed);
   });
 
-  it("finishes a slide before the next step when the steps are close", () => {
-    const close: ScrollPlan = {
-      visibleLines: 11,
-      overflows: true,
-      steps: [
-        { startMs: 0, offset: 0 },
-        { startMs: 1000, offset: 1 },
-        { startMs: 1100, offset: 2 },
-      ],
-    };
-    expect(scrollOffsetAt(close, 1050)).toBeCloseTo(0.5);
-    expect(scrollOffsetAt(close, 1100)).toBe(1);
+  it("rests after the last word, then is back where it opened when the song ends", () => {
+    const long = plan(lineStarts(20), 9900, 15_000);
+    expect(scrollOffsetAt(long, 10_900)).toBeCloseTo(17.8);
+    expect(scrollOffsetAt(long, 13_000)).toBeCloseTo(17.8);
+    expect(scrollOffsetAt(long, 15_000)).toBe(-3);
+    expect(scrollOffsetAt(long, 60_000)).toBe(-3);
+    expect(scrollOffsetAt(twenty, 10_500)).toBe(-3);
   });
 
   it("doesn't move a plan that doesn't scroll", () => {

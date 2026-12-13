@@ -38,7 +38,7 @@ fn same_file_contents(a: &Path, b: &Path) -> bool {
 }
 
 /// The whisper.cpp checkout models are listed from and downloaded to when none
-/// is chosen, as the terminal UI's is: `RSANS_WHISPER_CPP_DIR` from the engine's
+/// is chosen: `RSANS_WHISPER_CPP_DIR` from the engine's
 /// CMake configuration if set there, else the copy CMake fetched.
 fn whisper_dir() {
     println!("cargo:rerun-if-env-changed=RSANS_WHISPER_CPP_DIR");

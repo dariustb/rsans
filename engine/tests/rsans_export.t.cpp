@@ -117,6 +117,32 @@ TEST_F(ExportTest, ExportVideoReportsStagesInOrder) {
     EXPECT_EQ(stages, (std::vector<std::string>{"building-subtitles", "rendering"}));
 }
 
+TEST_F(ExportTest, ExportVideoDrawsMeshGivenMeshBackground) {
+    // Given
+    project.audio.length = 2.0;
+    project.video.background = MESH_BACKGROUND;
+    const std::string frame = (dir / "frame.ppm").string();
+
+    // When
+    exportVideo(project, output, "ffmpeg");
+
+    // Then: the blue glow low on the right shows through the dark, late in the
+    // video (the mesh is drawn once and repeated)
+    ASSERT_EQ(runProcess({"ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-ss", "1.5", "-i", output,
+                          "-vf", "crop=8:8:iw*0.9-4:ih*0.72-4,scale=1:1", "-frames:v", "1", frame}), 0);
+    std::ifstream in(frame, std::ios::binary);
+    std::string magic;
+    int width = 0, height = 0, maxValue = 0;
+    in >> magic >> width >> height >> maxValue;
+    in.get();
+    unsigned char rgb[3] = {};
+    in.read(reinterpret_cast<char*>(rgb), 3);
+    ASSERT_TRUE(in);
+    EXPECT_LT(rgb[0], 60);
+    EXPECT_LT(rgb[2], 90);
+    EXPECT_GT(rgb[2], rgb[0] + 10);
+}
+
 TEST_F(ExportTest, ExportVideoKeepsProgressLinesOutOfLogGivenOutputHandler) {
     // Given: a short render is enough here (the video stops at audio.length)
     project.audio.length = 5.0;

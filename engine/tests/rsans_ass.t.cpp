@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -894,20 +895,153 @@ TEST(AssTest, AssConstructorScrollsGivenMoreLinesThanFit) {
     const Ass ass(data);
     const std::string text = ass.text();
 
-    // Then: the first line stays put until the fifth line (at 2s) moves the
-    // sung line a third of the way down, then slides up a line over 300ms
-    EXPECT_NE(text.find("0:00:00.00,0:00:02.00,LyricText,,0,0,0,,{\\pos(50,1155)\\clip(0,1155,1080,1815)"),
+    // Then: the lyrics glide up a line every half second, as the lines come,
+    // from the start; the first line opens a third of the way down (row 3),
+    // where it's sung, and leaves the top at 2s
+    EXPECT_NE(text.find("0:00:00.00,0:00:02.00,LyricText,,0,0,0,,{\\move(50,1335,50,1095,0,2000)\\clip(0,1155,1080,1815)\\q2}w0"),
               std::string::npos) << text;
-    EXPECT_NE(text.find("0:00:02.00,0:00:02.50,LyricText,,0,0,0,,{\\move(50,1155,50,1095,0,300)\\clip(0,1155,1080,1815)"),
+    // Each line is on that row as it starts, as the fourth is at 3.5s...
+    EXPECT_NE(text.find("0:00:00.00,0:00:03.50,LyricText,,0,0,0,,{\\move(50,1515,50,1095,0,3500)\\clip(0,1155,1080,1815)\\q2}w3"),
               std::string::npos) << text;
-    // It stops scrolling once the last line is at the bottom, from the 13th line (6s)
-    EXPECT_NE(text.find("0:00:06.00,0:00:10.50,LyricText,,0,0,0,,{\\move(50,1815,50,1755,0,300)\\clip(0,1155,1080,1815)\\q2}w19"),
+    // ...and the last, which comes in from the bottom at 5.5s, carries on up
+    // at the same speed after it's sung, until the last word ends at 9.9s
+    EXPECT_NE(text.find("0:00:05.50,0:00:09.90,LyricText,,0,0,0,,{\\move(50,1815,50,1287,0,4400)\\clip(0,1155,1080,1815)\\q2}w19"),
               std::string::npos) << text;
-    EXPECT_EQ(text.find("0:00:06.50,"), std::string::npos);
+}
+
+namespace {
+// Where each event drawing the given text moves from and to, in the order written
+struct Slide {
+    std::string line;
+    double fromY;
+    double toY;
+};
+std::vector<Slide> slidesOf(const std::string& text, const std::string& word) {
+    std::vector<Slide> slides;
+    const std::string ending = "}" + word + "\n";
+    for (std::size_t at = text.find(ending); at != std::string::npos; at = text.find(ending, at + 1)) {
+        const std::size_t lineStart = text.rfind('\n', at) + 1;
+        const std::string line = text.substr(lineStart, at - lineStart);
+        double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        if (std::sscanf(line.c_str() + line.find("{\\") + 2, "move(%lf,%lf,%lf,%lf", &x1, &y1, &x2, &y2) == 4) {
+            slides.push_back({line, y1, y2});
+        } else if (std::sscanf(line.c_str() + line.find("{\\") + 2, "pos(%lf,%lf", &x1, &y1) == 2) {
+            slides.push_back({line, y1, y1});
+        }
+    }
+    return slides;
+}
+}
+
+TEST(AssTest, AssConstructorRestsAfterTheLastWordThenRubberbandsBackAtTheEnd) {
+    // Given: the last word ends at 9.9s, and the song at 15s
+    ProjectData data = createTestProjectData(twentyLines());
+    data.audio.length = 15;
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: the last line slows to a stop by 10.9s, a line further up, and
+    // stays there to be read until 1.5s before the end...
+    EXPECT_NE(text.find("0:00:10.90,0:00:13.50,LyricText,,0,0,0,,{\\pos(50,1227)\\clip(0,1155,1080,1815)\\q2}w19"),
+              std::string::npos) << text;
+    // ...when the lyrics snap back, overshooting where they opened by more than
+    // a line, and settle there by the end
+    const std::vector<Slide> first = slidesOf(text, "w0");
+    ASSERT_FALSE(first.empty());
+    double lowest = 0;
+    for (const Slide& slide : first) {
+        lowest = std::max(lowest, slide.toY);
+    }
+    EXPECT_GT(lowest, 1335 + 60);
+    EXPECT_NE(first.back().line.find(",0:00:15.00,"), std::string::npos) << first.back().line;
+    EXPECT_EQ(first.back().toY, 1335) << first.back().line;
+}
+
+TEST(AssTest, AssConstructorShortensTheReturnGivenLittleTimeAfterTheLastWord) {
+    // Given: the song ends 600ms after the last word
+    const ProjectData data = createTestProjectData(twentyLines());
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: the lyrics glide on for as long as they can, then rubberband back
+    // in the last 500ms, ending where they opened
+    EXPECT_NE(text.find("0:00:09.90,0:00:10.00,LyricText,,0,0,0,,{\\move(50,1287,50,1275.6,0,100)"), std::string::npos) << text;
+    const std::vector<Slide> first = slidesOf(text, "w0");
+    ASSERT_FALSE(first.empty());
+    EXPECT_NE(first.back().line.find(",0:00:10.50,"), std::string::npos) << first.back().line;
+    EXPECT_EQ(first.back().toY, 1335) << first.back().line;
+}
+
+TEST(AssTest, AssConstructorStaysAfterTheLastWordGivenNoRubberband) {
+    // Given: time to go back, but a project that doesn't want it
+    ProjectData data = createTestProjectData(twentyLines());
+    data.audio.length = 15;
+    data.layout.rubberband = false;
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: the last line comes to rest and stays there to the end, and the
+    // first isn't brought back
+    EXPECT_NE(text.find("0:00:10.90,0:00:15.00,LyricText,,0,0,0,,{\\pos(50,1227)\\clip(0,1155,1080,1815)\\q2}w19"),
+              std::string::npos) << text;
+    EXPECT_EQ(slidesOf(text, "w0").size(), 1u) << text;
+}
+
+TEST(AssTest, AssConstructorStopsAfterTheLastWordGivenNoTimeToGoBack) {
+    // Given: the song ends 50ms after the last word
+    ProjectData data = createTestProjectData(twentyLines());
+    data.audio.length = 9.95;
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: the lyrics glide on, slowing, to the end, and the first line isn't
+    // brought back
+    EXPECT_NE(text.find("0:00:09.90,0:00:09.95,LyricText,,0,0,0,,{\\move(50,1287,"), std::string::npos) << text;
+    EXPECT_EQ(text.find("}w0\n"), text.rfind("}w0\n")) << text;
+}
+
+TEST(AssTest, AssConstructorScrollsAtOneSpeedGivenUnevenLines) {
+    // Given: the sixth line comes early, at 2s with the fifth
+    std::vector<Token> tokens = twentyLines();
+    tokens.at(5).startMs = 2000;
+    tokens.at(5).endMs = 2400;
+    const ProjectData data = createTestProjectData(tokens);
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: every line moves as fast as the others, all the way to the last word
+    double speed = 0;
+    for (std::size_t at = text.find("\\move("); at != std::string::npos; at = text.find("\\move(", at + 1)) {
+        const std::size_t lineStart = text.rfind('\n', at) + 1;
+        int layer = 0, hours = 0, minutes = 0, seconds = 0, cs = 0;
+        ASSERT_EQ(std::sscanf(text.c_str() + lineStart, "Dialogue: %d,%d:%d:%d.%d", &layer, &hours, &minutes, &seconds, &cs), 5);
+        double x1, y1, x2, y2;
+        int t1, t2;
+        ASSERT_EQ(std::sscanf(text.c_str() + at, "\\move(%lf,%lf,%lf,%lf,%d,%d)", &x1, &y1, &x2, &y2, &t1, &t2), 6);
+        if (layer != 1 || seconds * 100 + cs >= 990 || t2 - t1 < 100) {
+            continue;  // Not a line of lyrics before the return, or too short to measure
+        }
+        const double lineSpeed = (y1 - y2) / (t2 - t1);
+        if (speed == 0) {
+            speed = lineSpeed;
+        }
+        EXPECT_NEAR(lineSpeed, speed, 0.0005) << text.substr(lineStart, text.find('\n', at) - lineStart);
+    }
+    EXPECT_GT(speed, 0);
 }
 
 TEST(AssTest, AssConstructorScrollsHighlightsWithTheirLines) {
-    // Given: a rhymed word on the 16th line, sung once the scrolling has stopped
+    // Given: a rhymed word on the 16th line, sung at 7.5s
     std::vector<Token> tokens = twentyLines();
     tokens.at(15).rhymeIndex = 0;
     const ProjectData data = createTestProjectData(tokens, {"#FF0000"});
@@ -916,11 +1050,10 @@ TEST(AssTest, AssConstructorScrollsHighlightsWithTheirLines) {
     const Ass ass(data);
     const std::string text = ass.text();
 
-    // Then: it's drawn where its line has scrolled to, from when it's sung
-    const std::size_t highlight = text.find("Dialogue: 0,0:00:07.50,0:00:10.50,");
-    ASSERT_NE(highlight, std::string::npos) << text;
-    const std::string line = text.substr(highlight, text.find('\n', highlight) - highlight);
-    EXPECT_NE(line.find(",1515)\\clip(0,1155,1080,1815)"), std::string::npos) << line;
+    // Then: it's drawn on its line from when it's sung, a third of the way down
+    // (row 3), and moves up with it until it leaves the top at 9.5s
+    EXPECT_NE(text.find("Dialogue: 0,0:00:07.50,0:00:09.50,LyricHighlight_0,,0,0,0,,{\\move(50,1335,50,1095,0,2000)"),
+              std::string::npos) << text;
 }
 
 TEST(AssTest, AssConstructorOpensOnTheFirstLinesGivenUntimedLyrics) {
@@ -1040,24 +1173,6 @@ TEST(AssTest, AssConstructorPlacesHighlightOnItsLineGivenGapInLineIndices) {
     EXPECT_EQ(posYOf(text, ",LyricHighlight_0,"), 1215) << text;
 }
 
-TEST(AssTest, AssConstructorScrollsLinesStartingTogetherAsOneStep) {
-    // Given: the fifth and sixth lines both start at 2s
-    std::vector<Token> tokens = twentyLines();
-    tokens.at(5).startMs = 2000;
-    tokens.at(5).endMs = 2400;
-    const ProjectData data = createTestProjectData(tokens);
-
-    // When
-    const Ass ass(data);
-    const std::string text = ass.text();
-
-    // Then: at 2s the lyrics slide up two lines at once, and hold until the
-    // seventh line at 3s
-    EXPECT_NE(text.find("0:00:02.00,0:00:03.00,LyricText,,0,0,0,,{\\move(50,1155,50,1035,0,300)\\clip(0,1155,1080,1815)\\q2}w0"),
-              std::string::npos) << text;
-    EXPECT_EQ(text.find("0:00:02.50,"), std::string::npos) << text;
-}
-
 TEST(AssTest, AssConstructorKeepsLineGivenLeadingEmptyWord) {
     // Given: the first line's only word is empty
     std::vector<Token> tokens = {
@@ -1130,4 +1245,45 @@ TEST(AssTest, AssConstructorDrawsTextInBlackGivenNoTextColors) {
     for (const std::string name : {"LyricText", "HeaderTitle", "HeaderArtist"}) {
         EXPECT_EQ(primaryColorOf(styleLine(text, name)), "&H00000000") << name;
     }
+}
+
+TEST(AssTest, AssConstructorHighlightsRhymePartsAtTheirOwnTimesAndPlaces) {
+    // Given: "stition" in group 0 sung 500 ms in, "Super" in no group
+    Token word(1, "Superstition", 1000, 2200, 0, std::nullopt);
+    word.parts = {{0, 5, std::nullopt, 0}, {5, 12, 0, 500}};
+    const ProjectData data = createTestProjectData({word}, {"#FF0000"});
+
+    // When
+    const Ass ass(data);
+    const std::string text = ass.text();
+
+    // Then: one highlight, of the part only, at its time and after "Super"
+    const std::size_t first = text.find(",LyricHighlight_0,");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(text.find(",LyricHighlight_0,", first + 1), std::string::npos);
+    const std::size_t lineStart = text.rfind("Dialogue: ", first);
+    const std::string dialogue = text.substr(lineStart, text.find('\n', first) - lineStart);
+    EXPECT_NE(dialogue.find("0:00:01.50,"), std::string::npos) << dialogue;
+    EXPECT_NE(dialogue.find("}stition"), std::string::npos) << dialogue;
+    EXPECT_GT(posXOf(text, "LyricHighlight_0"), posXOf(text, "LyricText"));
+}
+
+TEST(AssTest, AssConstructorHighlightsSeveralRhymesInOneWord) {
+    // Given: two parts of one word in different groups, the second offset
+    // past the word's end (it comes on at the end)
+    Token word(1, "September", 0, 1000, 0, 4);
+    word.parts = {{0, 3, 0, 0}, {3, 9, 1, 5000}};
+    const ProjectData data = createTestProjectData({word}, {"#FF0000", "#00FF00"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: both parts, and not the word's own group
+    EXPECT_NE(text.find("LyricHighlight_0,,0,0,0,,"), std::string::npos);
+    const std::size_t second = text.find(",LyricHighlight_1,");
+    ASSERT_NE(second, std::string::npos);
+    EXPECT_NE(text.substr(text.rfind("Dialogue: ", second), 30).find("0:00:01.00"), std::string::npos);
+    EXPECT_NE(text.find("}Sep"), std::string::npos);
+    EXPECT_NE(text.find("}tember"), std::string::npos);
+    EXPECT_EQ(text.find("}September", text.find(",LyricHighlight_")), std::string::npos);
 }

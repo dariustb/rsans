@@ -569,3 +569,170 @@ describe("undo and redo", () => {
     expect(ws.undoLabel).toBeNull();
   });
 });
+
+describe("rhymes inside words", () => {
+  // "Superstition", 1.2 s long, after "know"
+  function song(): Token[] {
+    return [word(1, "know", 0, 400, 0), word(2, "Superstition", 400, 1600, 0, 3)];
+  }
+
+  it("splits a word at the markers, timing each part by where its letters fall", () => {
+    open(song());
+    expect(ws.setWordParts(1, "Super|stition")).toBe(true);
+    expect(ws.tokens[1].parts).toEqual([
+      { from: 0, to: 5, rhymeIndex: null, offsetMs: 0 },
+      { from: 5, to: 12, rhymeIndex: null, offsetMs: 500 },
+    ]);
+    // In parts, it's no longer in its whole-word group
+    expect(ws.tokens[1].rhymeIndex).toBeNull();
+  });
+
+  it("refuses markings that aren't the word's letters in order", () => {
+    open(song());
+    for (const marked of ["Super|stitio", "Super||stition", "|Superstition", "super|stition"]) {
+      expect(ws.setWordParts(1, marked)).toBe(false);
+    }
+    expect(ws.tokens[1].parts).toBeUndefined();
+    expect(ws.tokens[1].rhymeIndex).toBe(3);
+  });
+
+  it("counts accented letters once", () => {
+    open([word(1, "cafés", 0, 1000)]);
+    ws.setWordParts(0, "caf|és");
+    expect(ws.tokens[0].parts?.map((p) => [p.from, p.to])).toEqual([
+      [0, 3],
+      [3, 5],
+    ]);
+  });
+
+  it("puts parts in groups, which count as rhyme groups, with several in one word", () => {
+    open(song());
+    ws.setWordParts(1, "Super|stition");
+    ws.setPartRhyme(1, 0, 0);
+    ws.setPartRhyme(1, 1, ws.newRhymeGroup());
+    expect(ws.tokens[1].parts?.map((p) => p.rhymeIndex)).toEqual([0, 1]);
+    expect(ws.hasRhymes).toBe(true);
+    expect(ws.groups).toEqual([
+      { group: 0, words: [1], names: ["Super"] },
+      { group: 1, words: [1], names: ["stition"] },
+    ]);
+  });
+
+  it("keeps parts' groups and timing when the markers move elsewhere", () => {
+    open(song());
+    ws.setWordParts(1, "Super|stition");
+    ws.setPartRhyme(1, 1, 2);
+    ws.nudgePart(1, 1, 100);
+    ws.setWordParts(1, "Su|per|stition");
+    expect(ws.tokens[1].parts?.at(-1)).toEqual({ from: 5, to: 12, rhymeIndex: 2, offsetMs: 600 });
+    expect(ws.tokens[1].parts?.[0].rhymeIndex).toBeNull();
+  });
+
+  it("times a part within its word, from the playhead too", () => {
+    open(song());
+    ws.setWordParts(1, "Super|stition");
+    ws.nudgePart(1, 1, 5000);
+    expect(ws.tokens[1].parts?.[1].offsetMs).toBe(1200);
+    ws.nudgePart(1, 1, -5000);
+    expect(ws.tokens[1].parts?.[1].offsetMs).toBe(0);
+    ws.playheadMs = 1000;
+    ws.setPartStartAtPlayhead(1, 1);
+    expect(ws.tokens[1].parts?.[1].offsetMs).toBe(600);
+  });
+
+  it("resets the word, with no highlights, when its text is edited", () => {
+    open(song());
+    ws.setWordParts(1, "Super|stition");
+    ws.setPartRhyme(1, 1, 0);
+    ws.setWordText(1, "Superstitious");
+    expect(ws.tokens[1].parts).toBeUndefined();
+    expect(ws.tokens[1].rhymeIndex).toBeNull();
+    expect(ws.hasRhymes).toBe(false);
+    // And it comes back on undo
+    ws.undo();
+    expect(ws.tokens[1].text).toBe("Superstition");
+    expect(ws.tokens[1].parts?.[1].rhymeIndex).toBe(0);
+  });
+
+  it("leaves a word without parts in its group when edited", () => {
+    open(song());
+    ws.setWordText(1, "Superstitious");
+    expect(ws.tokens[1].rhymeIndex).toBe(3);
+  });
+
+  it("goes back to whole when joined, or given a whole-word group", () => {
+    open(song());
+    ws.setWordParts(1, "Super|stition");
+    ws.setWordParts(1, "Superstition");
+    expect(ws.tokens[1].parts).toBeUndefined();
+
+    ws.setWordParts(1, "Super|stition");
+    ws.setWordRhyme(1, 4);
+    expect(ws.tokens[1].parts).toBeUndefined();
+    expect(ws.tokens[1].rhymeIndex).toBe(4);
+  });
+
+  it("removes parts with all rhymes", () => {
+    open(song());
+    ws.setWordParts(1, "Super|stition");
+    ws.setPartRhyme(1, 1, 0);
+    ws.clearRhymes();
+    ws.acceptConfirm();
+    expect(ws.tokens[1].parts).toBeUndefined();
+    expect(ws.hasRhymes).toBe(false);
+  });
+
+  it("waits while a step runs", () => {
+    open(song());
+    startRunning();
+    expect(ws.setWordParts(1, "Super|stition")).toBe(false);
+    expect(ws.tokens[1].parts).toBeUndefined();
+  });
+});
+
+describe("outlining blank settings in a new project", () => {
+  function newProject() {
+    open([]);
+    ws.step = "project";
+    ws.blanksShown = false;
+  }
+
+  it("stays on the Project step and outlines the blanks on the first try at leaving", () => {
+    newProject();
+    expect(ws.hasBlankSettings).toBe(true);
+    ws.goToStep("transcribe");
+    expect(ws.step).toBe("project");
+    expect(ws.blanksShown).toBe(true);
+    expect(ws.notice).toContain("outlined");
+  });
+
+  it("goes on at the next try", () => {
+    newProject();
+    ws.goToStep("transcribe");
+    ws.goToStep("transcribe");
+    expect(ws.step).toBe("transcribe");
+  });
+
+  it("leaves straight away when nothing required is blank", () => {
+    newProject();
+    const project = ws.project!;
+    project.header = { ...project.header, title: "T", artist: "A", media: "c.png", fontName: "F", fontPath: "f.ttf" };
+    project.layout = { ...project.layout, fontName: "F", fontPath: "f.ttf" };
+    project.audio.path = "song.flac";
+    project.model.path = "model.bin";
+    project.cmudict = "cmudict.dict";
+    expect(ws.hasBlankSettings).toBe(false);
+    ws.goToStep("lyrics");
+    expect(ws.step).toBe("lyrics");
+    expect(ws.blanksShown).toBe(false);
+  });
+
+  it("moves freely within the Project step and between later steps", () => {
+    newProject();
+    ws.goToStep("project");
+    expect(ws.blanksShown).toBe(false);
+    ws.step = "lyrics";
+    ws.goToStep("rhymes");
+    expect(ws.step).toBe("rhymes");
+  });
+});

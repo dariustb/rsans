@@ -3,7 +3,7 @@
 // the "transcribed" words are always the sample song below.
 
 import type { Engine, EngineEvent, EngineRun } from "./engine";
-import { defaultProject, type EngineStep, type ProjectFile, type Token } from "./project";
+import type { EngineStep, ProjectFile, Token } from "./project";
 
 const SAMPLE_LYRICS = [
   "Headlights fading on the county line",
@@ -44,7 +44,11 @@ function rhymeKey(word: string): string {
 
 function detectRhymes(tokens: Token[]): Token[] {
   const groups = new Map<string, number[]>();
+  // Words split into parts were grouped by hand, as in the engine, so they're left as they are
   tokens.forEach((token, i) => {
+    if (token.parts?.length) {
+      return;
+    }
     const key = rhymeKey(token.text);
     if (key.length >= 2) {
       groups.set(key, [...(groups.get(key) ?? []), i]);
@@ -157,21 +161,3 @@ export const simulatedEngine: Engine = {
     };
   },
 };
-
-// A filled-in project for trying the app out
-export function sampleProject(): ProjectFile {
-  const project = defaultProject();
-  project.header = {
-    ...project.header,
-    title: "County Line",
-    artist: "The Night Shift",
-    fontName: "DejaVu Sans",
-    fontPath: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    media: "samples/county-line-cover.png",
-  };
-  project.layout = { ...project.layout, fontName: "DejaVu Sans", fontPath: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" };
-  project.audio.path = "samples/county-line.flac";
-  project.model.path = "engine/models/ggml-base.en.bin";
-  project.cmudict = "engine/cmudict/cmudict.dict";
-  return project;
-}

@@ -40,10 +40,10 @@
       items: [
         { label: "New Project", shortcut: "Ctrl+N", action: () => ws.newProject() },
         { label: "Open Project…", shortcut: "Ctrl+O", action: () => ws.openProject() },
-        { label: "Open Sample Project", action: () => ws.openSampleProject() },
         {},
         { label: "Save", shortcut: "Ctrl+S", disabled: noProject, action: () => void ws.save() },
         { label: "Save As…", shortcut: "Ctrl+Shift+S", disabled: noProject, action: () => ws.saveAs() },
+        { label: "Autosave", checked: ws.settings.autosave, action: () => ws.setAutosave(!ws.settings.autosave) },
         {},
         { label: "Close Project", disabled: noProject, action: () => ws.closeProject() },
         { label: "Quit", shortcut: "Ctrl+Q", action: () => ws.quit() },

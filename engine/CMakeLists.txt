@@ -16,19 +16,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cmudict)
 
-# Fetch FTXUI (terminal UI framework) - Skipping extra builds
-set(FTXUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(FTXUI_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-set(FTXUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(FTXUI_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(
-    ftxui
-    URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/tags/v6.0.0.zip
-)
-FetchContent_MakeAvailable(ftxui)
-
 # Copy the pronouncing dictionary and its license to engine/cmudict/, where the
-# terminal UI and the GUI find it during development
+# GUI finds it during development
 set(CMUDICT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/cmudict)
 file(MAKE_DIRECTORY ${CMUDICT_DIR})
 file(COPY ${cmudict_SOURCE_DIR}/cmudict.dict
@@ -64,13 +53,18 @@ if(RSANS_DOWNLOAD_WHISPER_MODEL)
     add_custom_target(whisper_model ALL DEPENDS ${modelFile})
 endif()
 
+# The whisper.cpp checkout the desktop app lists and downloads Whisper models
+# from; gui/src-tauri/build.rs reads it from here. Empty for the copy CMake
+# fetches to build the engine (engine/build/_deps/whisper-src).
+set(RSANS_WHISPER_CPP_DIR "" CACHE PATH "whisper.cpp checkout the desktop app uses for Whisper models (default: the fetched copy)")
+
 include(CTest)
 
 add_subdirectory(src)
 add_subdirectory(tests)
 
 # Run clang-tidy on project targets only (not on fetched dependencies)
-set_target_properties(rsans-engine rsans_cli rsans_core rsans_io rsans_tui test_rsans
+set_target_properties(rsans-engine rsans_cli rsans_core rsans_io test_rsans
     PROPERTIES CXX_CLANG_TIDY "clang-tidy"
 )
 

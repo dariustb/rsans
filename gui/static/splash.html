@@ -33,6 +33,19 @@
         border: 1px solid #2d3036;
       }
 
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+
+      .brand img {
+        width: 3.4rem;
+        height: 3.4rem;
+        /* The icon's corners sit inside its square: line its edge up with the text */
+        margin-left: -0.3rem;
+      }
+
       .name {
         margin: 0;
         font-size: 2.6rem;
@@ -95,9 +108,12 @@
     </style>
   </head>
   <body>
-    <div>
-      <h1 class="name">RSANS</h1>
-      <p class="about">Because rhyme schemes are not simple</p>
+    <div class="brand">
+      <img src="favicon.png" alt="" />
+      <div>
+        <h1 class="name">RSANS</h1>
+        <p class="about">Because rhyme schemes are not simple</p>
+      </div>
     </div>
     <div class="track" role="progressbar" aria-label="Starting"></div>
     <p class="status"><span>Starting…</span><span class="version" id="version"></span></p>

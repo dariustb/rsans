@@ -2,7 +2,7 @@
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import { fonts, previewFamily } from "#lib/fonts.svelte.ts";
   import { ws } from "#lib/workspace.svelte.ts";
-  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, groupColor, isComma, type Token } from "#lib/project.ts";
+  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, groupColor, isComma, piecesOf, type Token, type WordPiece } from "#lib/project.ts";
   import { LEFT_MARGIN } from "#lib/line-fit.ts";
   import { planScroll, scrollOffsetAt } from "#lib/scroll.ts";
 
@@ -124,9 +124,12 @@
   const scrollPlan = $derived(
     planScroll(
       lines.map((line) => line[0].startMs),
+      ws.tokens.reduce((end, token) => Math.max(end, token.endMs), 0),
+      ws.durationMs,
       lyricsTop,
       height,
       lineHeight,
+      layout?.rubberband ?? true,
     ),
   );
   const scrollOffset = $derived(scrollPlan.overflows ? scrollOffsetAt(scrollPlan, ws.playheadMs) : 0);
@@ -261,12 +264,13 @@
     }
   }
 
-  // In the video, a word's color comes on when it's sung and stays on
-  function highlight(token: Token): string | undefined {
-    if (token.rhymeIndex === null || isComma(token) || ws.playheadMs < token.startMs || !ws.project) {
+  // In the video, a word's color comes on when it's sung and stays on. A word
+  // in parts has each part's come on at its own time.
+  function highlight(token: Token, piece: WordPiece): string | undefined {
+    if (piece.group === null || isComma(token) || ws.playheadMs < piece.startMs || !ws.project) {
       return undefined;
     }
-    return groupColor(ws.project.colorSwatch, token.rhymeIndex);
+    return groupColor(ws.project.colorSwatch, piece.group);
   }
 </script>
 
@@ -279,11 +283,11 @@
     <div bind:clientWidth={boxWidth} bind:clientHeight={boxHeight} class="flex h-full w-full items-center justify-center overflow-hidden">
       <div bind:this={frame} class="relative overflow-hidden shadow-lg ring-1 ring-black/40" style:width="{width * scale}px" style:height="{height * scale}px">
         <div
-          class="absolute left-0 top-0 origin-top-left overflow-hidden"
+          class={["absolute left-0 top-0 origin-top-left overflow-hidden", ws.project && video.background === MESH_BACKGROUND && "bg-mesh"]}
           style:width="{width}px"
           style:height="{height}px"
           style:transform="scale({scale})"
-          style:background={ws.project ? video.background : "var(--color-raised)"}
+          style:background={!ws.project ? "var(--color-raised)" : video.background === MESH_BACKGROUND ? undefined : video.background}
         >
           {#if ws.project}
             {#if cover}
@@ -345,7 +349,7 @@
                 style:line-height="{lineHeight}px"
               >
                 {#each lines as line, lineIndex (lineIndex)}
-                  <div>{#each line as token, i (token.id)}{#if i > 0}{" "}{/if}<span style:background={highlight(token)}>{token.text}</span>{/each}</div>
+                  <div>{#each line as token, i (token.id)}{#if i > 0}{" "}{/if}<span>{#each piecesOf(token) as piece, p (p)}<span style:background={highlight(token, piece)}>{piece.text}</span>{/each}</span>{/each}</div>
                 {/each}
               </div>
             </div>

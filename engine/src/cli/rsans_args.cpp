@@ -5,8 +5,6 @@
 #include <cstdlib>
 #include <string>
 
-#include <unistd.h>
-
 namespace {
     const std::string APP_DESCRIPTION =
         "RSANS Lyric Alignment & Visualization Engine\n\n"
@@ -15,16 +13,11 @@ namespace {
 }
 
 Args parseArgs(int argc, char** argv) {
-    const bool interactiveTerminal = isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
-    return parseArgs(argc, argv, interactiveTerminal);
-}
-
-Args parseArgs(int argc, char** argv, bool interactiveTerminal) {
     Args opts;
 
     CLI::App app{APP_DESCRIPTION};
 
-    CLI::Option* ffmpegOption = app.add_option("--ffmpeg", opts.ffmpegPath, "Path to ffmpeg binary")
+    app.add_option("--ffmpeg", opts.ffmpegPath, "Path to ffmpeg binary")
        ->capture_default_str();
     app.add_flag("--json", opts.json, "Report progress and results on stdout, one machine-readable event per line");
 
@@ -57,7 +50,6 @@ Args parseArgs(int argc, char** argv, bool interactiveTerminal) {
     } catch (const CLI::ParseError& e){
         std::exit(app.exit(e));
     }
-    opts.ffmpegGiven = ffmpegOption->count() > 0;
 
     if (analyze->parsed()) {
         opts.command = CommandType::Analyze;
@@ -69,8 +61,6 @@ Args parseArgs(int argc, char** argv, bool interactiveTerminal) {
         opts.command = CommandType::Full;
     } else if (validate->parsed()) {
         opts.command = CommandType::Validate;
-    } else if (interactiveTerminal) {
-        opts.command = CommandType::Tui;
     } else {
         opts.command = CommandType::Help;
         opts.helpText = app.help();

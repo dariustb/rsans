@@ -3,14 +3,44 @@
   import FontPicker from "#lib/components/FontPicker.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import PathInput from "#lib/components/PathInput.svelte";
-  import { sampleProject } from "#lib/engine-simulated.ts";
-  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, defaultProject, type ProjectFile } from "#lib/project.ts";
+  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, defaultProject, type ProjectFile } from "#lib/project.ts";
   import { folderOf, formatSize, modelLabel, ws } from "#lib/workspace.svelte.ts";
 
   const project = $derived(ws.project as ProjectFile);
 
   // Shown in empty boxes as examples of what goes there
-  const sample = sampleProject();
+  const sample = {
+    ...defaultProject(),
+    model: { path: "engine/models/ggml-base.en.bin" },
+    cmudict: "engine/cmudict/cmudict.dict",
+  };
+
+  // The title and artist shown as examples: a song picked at random for each
+  // project opened
+  const EXAMPLE_SONGS = [
+    { artist: "Al Green", title: "Let's Stay Together" },
+    { artist: "Bobby Caldwell", title: "What You Won't Do for Love" },
+    { artist: "Earth, Wind & Fire", title: "September" },
+    { artist: "Kool & The Gang", title: "Get Down On It" },
+    { artist: "Luther Vandross", title: "Never Too Much" },
+    { artist: "Marvin Gaye", title: "I Want You" },
+    { artist: "Michael Jackson", title: "Billie Jean" },
+    { artist: "Prince", title: "I Wanna Be Your Lover" },
+    { artist: "Stevie Wonder", title: "Superstition" },
+    { artist: "Tevin Campbell", title: "Can We Talk" },
+  ];
+  const exampleSong = $derived.by(() => {
+    void ws.project; // Picked again only when another project is opened
+    return EXAMPLE_SONGS[Math.floor(Math.random() * EXAMPLE_SONGS.length)];
+  });
+  // Its files, named after it: "Let's Stay Together" is samples/lets-stay-together.flac
+  const exampleFile = $derived(
+    `samples/${exampleSong.title
+      .toLowerCase()
+      .replace(/'/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")}`,
+  );
 
   // The models offered: whisper.cpp's main ones, or all with "Show all", and
   // always the project's own
@@ -31,6 +61,26 @@
     context.fillStyle = color;
     return /^#[0-9a-f]{6}$/i.test(context.fillStyle) ? context.fillStyle : "#ffffff";
   }
+  // The mesh is dark, so choosing it turns the lyrics white; they can be
+  // changed after. Going back to a color undoes that if they're still white,
+  // so they don't vanish on the white background it starts with.
+  const MESH_TEXT_COLOR = "#FFFFFF";
+  function chooseMesh(mesh: boolean) {
+    const standard = defaultProject().video.background;
+    if (mesh === (project.video.background === MESH_BACKGROUND)) {
+      return;
+    }
+    if (mesh) {
+      project.video.background = MESH_BACKGROUND;
+      project.layout.textColor = MESH_TEXT_COLOR;
+    } else {
+      project.video.background = standard;
+      if (project.layout.textColor?.toUpperCase() === MESH_TEXT_COLOR) {
+        delete project.layout.textColor; // Back to the default, as in projects that never chose
+      }
+    }
+  }
+
   const offeredModels = $derived(ws.models.filter((model) => showAllModels || model.main || model === chosenModel));
 
   const IMAGE = { name: "Images", extensions: ["png", "jpg", "jpeg", "bmp", "gif", "tga"] };
@@ -69,12 +119,12 @@
     <h2 class={HEADING}>Song</h2>
     <Field label="Title" field="header.title">
       {#snippet children({ id, invalid, describedBy })}
-        <input {id} class="input" placeholder={sample.header.title} bind:value={project.header.title} aria-invalid={invalid} aria-describedby={describedBy} />
+        <input {id} class="input" placeholder={exampleSong.title} bind:value={project.header.title} aria-invalid={invalid} aria-describedby={describedBy} />
       {/snippet}
     </Field>
     <Field label="Artist" field="header.artist">
       {#snippet children({ id, invalid, describedBy })}
-        <input {id} class="input" placeholder={sample.header.artist} bind:value={project.header.artist} aria-invalid={invalid} aria-describedby={describedBy} />
+        <input {id} class="input" placeholder={exampleSong.artist} bind:value={project.header.artist} aria-invalid={invalid} aria-describedby={describedBy} />
       {/snippet}
     </Field>
     <Field
@@ -83,12 +133,12 @@
       hint={project.audio.length ? `${project.audio.length.toFixed(1)} seconds` : "WAV, FLAC, OGG, Opus, MP3 or AIFF"}
     >
       {#snippet children({ id, invalid, describedBy })}
-        <PathInput {id} {invalid} {describedBy} placeholder={sample.audio.path} title="Choose the audio file" filter={AUDIO} bind:value={project.audio.path} />
+        <PathInput {id} {invalid} {describedBy} placeholder="{exampleFile}.flac" title="Choose the audio file" filter={AUDIO} bind:value={project.audio.path} />
       {/snippet}
     </Field>
     <Field label="Cover image" field="header.media" hint="PNG, JPEG, BMP, GIF or TGA">
       {#snippet children({ id, invalid, describedBy })}
-        <PathInput {id} {invalid} {describedBy} placeholder={sample.header.media} title="Choose a cover image" filter={IMAGE} bind:value={project.header.media} />
+        <PathInput {id} {invalid} {describedBy} placeholder="{exampleFile}-cover.png" title="Choose a cover image" filter={IMAGE} bind:value={project.header.media} />
       {/snippet}
     </Field>
     <FontPicker bind:font={project.header} field="header" label="Header" />
@@ -223,6 +273,7 @@
       <Field label="Background" field="video.background" hint="Behind the lyrics, below the cover">
         {#snippet children({ id, invalid, describedBy })}
           {@const standard = defaultProject().video.background}
+          {@const mesh = project.video.background === MESH_BACKGROUND}
           <div class="flex items-center gap-2">
             <input
               {id}
@@ -230,15 +281,26 @@
               class="h-8 w-11 cursor-default rounded border border-line-strong bg-transparent"
               aria-invalid={invalid}
               aria-describedby={describedBy}
-              bind:value={() => pickerColor(project.video.background || standard), (color) => (project.video.background = color)}
+              bind:value={() => pickerColor(mesh ? standard : project.video.background || standard), (color) => (project.video.background = color)}
             />
-            <span class="tabular font-mono text-[0.9231rem] text-dim">
-              {project.video.background.startsWith("#") ? project.video.background.toUpperCase() : project.video.background || standard}
-            </span>
+            {#if !mesh}
+              <span class="tabular font-mono text-[0.9231rem] text-dim">
+                {project.video.background.startsWith("#") ? project.video.background.toUpperCase() : project.video.background || standard}
+              </span>
+            {/if}
             {#if project.video.background !== standard}
-              <button class="btn ml-auto" onclick={() => (project.video.background = standard)}>Reset</button>
+              <button class="btn ml-auto" onclick={() => (mesh ? chooseMesh(false) : (project.video.background = standard))}>Reset</button>
             {/if}
           </div>
+          <button
+            class="btn mt-1.5"
+            aria-pressed={mesh}
+            onclick={() => chooseMesh(!mesh)}
+            title="The app's own dark mesh of pink and blue glows under a fine grain; the lyrics turn white"
+          >
+            <span class="size-3.5 rounded-sm bg-mesh ring-1 ring-line-strong"></span>
+            RSANS-style
+          </button>
         {/snippet}
       </Field>
     </section>
@@ -285,6 +347,24 @@
         {@render optionalColor(field, project.layout, "textColor", DEFAULT_TEXT_COLOR)}
       {/snippet}
     </Field>
+    <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-x-3 py-1">
+      <span class="text-dim">Ending</span>
+      <label class="flex items-center gap-1.5" title="When the lyrics scroll, they snap back to the start at the end, so the video loops seamlessly">
+        <input
+          type="checkbox"
+          class="accent-accent"
+          checked={project.layout.rubberband ?? true}
+          onchange={(event) => {
+            if (event.currentTarget.checked) {
+              delete project.layout.rubberband; // Left out for on, as in projects that never chose
+            } else {
+              project.layout.rubberband = false;
+            }
+          }}
+        />
+        Rubberband back to the start
+      </label>
+    </div>
   </section>
 
   <section class={SECTION}>

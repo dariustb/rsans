@@ -142,7 +142,7 @@ fn scan() -> Vec<FontFamily> {
         .filter(|face| !face.family.starts_with('.'))
         .collect();
 
-    // The same face can be installed twice. As in the TUI, the first path wins.
+    // The same face can be installed twice: the first path wins.
     faces.sort_by(|a, b| a.path.cmp(&b.path));
     let mut seen = std::collections::HashSet::new();
     faces.retain(|face| seen.insert((face.family.to_lowercase(), face.name.to_lowercase())));

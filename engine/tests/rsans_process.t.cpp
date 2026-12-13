@@ -24,7 +24,7 @@ bool contains(const std::vector<std::string>& lines, const std::string& line) {
     return std::find(lines.begin(), lines.end(), line) != lines.end();
 }
 
-// Requests cancellation from another thread after a delay, like a TUI would
+// Requests cancellation from another thread after a delay, like a Cancel button would
 class DelayedCancel {
   private:
     std::thread d_thread;

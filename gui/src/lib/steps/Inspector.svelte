@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChecksList from "#lib/components/ChecksList.svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import { formatTime, groupColor, textOn } from "#lib/project.ts";
+  import { PART_MARKER, formatTime, groupColor, hasParts, markedParts, partStartMs, partText, partsFromMarked, textOn } from "#lib/project.ts";
   import { ws, type LineMove } from "#lib/workspace.svelte.ts";
 
   import { tick } from "svelte";
@@ -46,9 +46,25 @@
     return `${keys}.${along}`;
   }
 
-  function wordsOf(words: number[]): string {
-    const names = words.map((i) => ws.tokens[i].text);
+  // What's in a group, for its label: whole words, or the parts of words in it
+  function wordsOf(names: string[]): string {
     return names.length > 4 ? `${names.slice(0, 4).join(", ")} +${names.length - 4}` : names.join(", ");
+  }
+
+  // The parts being typed, "Super|stition". Starts as the word's parts and is
+  // put back when the word or its parts change.
+  let partsDraft = $derived(token ? markedParts(token) : "");
+  const partsDraftValid = $derived(!token || partsFromMarked(token, partsDraft) !== null);
+
+  function applyPartsDraft() {
+    if (token && !ws.setWordParts(ws.selectedWord, partsDraft)) {
+      return;
+    }
+    partsDraft = token ? markedParts(token) : "";
+  }
+
+  function choosePartGroup(part: number, value: string) {
+    ws.setPartRhyme(ws.selectedWord, part, value === "" ? null : value === "new" ? ws.newRhymeGroup() : Number(value));
   }
 
   async function editNewWord(after: boolean) {
@@ -88,6 +104,8 @@
         />
         {#if token.text.trim() === ""}
           <p class="mt-1 text-[0.8846rem] text-bad">A word must not be empty. Delete it if it was never sung.</p>
+        {:else if hasParts(token)}
+          <p class="mt-1 text-[0.8846rem] text-faint">Changing the word removes its parts and their highlights.</p>
         {/if}
       </div>
     </div>
@@ -198,26 +216,30 @@
 
         <fieldset disabled={ws.running}>
           <legend class="mb-1 text-dim">Group for this word</legend>
+          {#if hasParts(token)}
+            <p class="mb-1 text-[0.8846rem] text-faint">It's in parts, below. Choosing a group here highlights the whole word instead.</p>
+          {/if}
           <div class="flex flex-col gap-0.5">
             <button
-              class="flex min-h-7 items-center gap-2 rounded px-1.5 text-left enabled:hover:bg-hover {token.rhymeIndex === null ? 'bg-raised font-semibold' : ''}"
-              aria-pressed={token.rhymeIndex === null}
+              class="flex min-h-7 items-center gap-2 rounded px-1.5 text-left enabled:hover:bg-hover {token.rhymeIndex === null && !hasParts(token) ? 'bg-raised font-semibold' : ''}"
+              aria-pressed={token.rhymeIndex === null && !hasParts(token)}
               onclick={() => ws.setWordRhyme(ws.selectedWord, null)}
             >
               <span class="size-3.5 shrink-0 rounded-sm border border-line-strong"></span>
               None
             </button>
-            {#each ws.groups as { group, words } (group)}
+            {#each ws.groups as { group, names } (group)}
               {@const color = groupColor(ws.project.colorSwatch, group)}
+              {@const chosen = token.rhymeIndex === group && !hasParts(token)}
               <button
-                class="flex min-h-7 items-center gap-2 rounded px-1.5 py-1 text-left enabled:hover:bg-hover {token.rhymeIndex === group ? 'bg-raised' : ''}"
-                aria-pressed={token.rhymeIndex === group}
+                class="flex min-h-7 items-center gap-2 rounded px-1.5 py-1 text-left enabled:hover:bg-hover {chosen ? 'bg-raised' : ''}"
+                aria-pressed={chosen}
                 onclick={() => ws.setWordRhyme(ws.selectedWord, group)}
               >
                 <span class="flex size-3.5 shrink-0 items-center justify-center rounded-sm" style:background={color} style:color={textOn(color)}>
-                  {#if token.rhymeIndex === group}<Icon name="check" size={10} />{/if}
+                  {#if chosen}<Icon name="check" size={10} />{/if}
                 </span>
-                <span class="min-w-0 text-[0.9231rem] leading-tight {token.rhymeIndex === group ? 'text-fg' : 'text-dim'}">{wordsOf(words)}</span>
+                <span class="min-w-0 text-[0.9231rem] leading-tight {chosen ? 'text-fg' : 'text-dim'}">{wordsOf(names)}</span>
               </button>
             {/each}
             <button class="flex min-h-7 items-center gap-2 rounded px-1.5 text-left enabled:hover:bg-hover" onclick={() => ws.setWordRhyme(ws.selectedWord, ws.newRhymeGroup())}>
@@ -225,6 +247,84 @@
               New group
             </button>
           </div>
+        </fieldset>
+
+        <fieldset disabled={ws.running}>
+          <legend class="mb-1 text-dim">Rhymes inside the word</legend>
+          <label for="word-parts" class="sr-only">Parts of the word</label>
+          <input
+            id="word-parts"
+            class="input font-mono"
+            bind:value={partsDraft}
+            placeholder="Super{PART_MARKER}stition"
+            spellcheck="false"
+            aria-invalid={!partsDraftValid}
+            aria-describedby="word-parts-hint"
+            onblur={applyPartsDraft}
+            onkeydown={(event) => {
+              if (event.key === "Enter") {
+                applyPartsDraft();
+              } else if (event.key === "Escape") {
+                partsDraft = markedParts(token);
+              }
+            }}
+          />
+          <p id="word-parts-hint" class="mt-1 text-[0.8846rem] {partsDraftValid ? 'text-faint' : 'text-bad'}">
+            {#if partsDraftValid}
+              Type {PART_MARKER} between the parts, then press Enter. Each part can rhyme on its own.
+            {:else}
+              Use the word's letters, in order, with {PART_MARKER} between parts.
+            {/if}
+          </p>
+
+          {#if hasParts(token)}
+            <div class="mt-2 flex flex-col gap-2">
+              {#each token.parts ?? [] as part, p (p)}
+                {@const color = part.rhymeIndex !== null ? groupColor(ws.project.colorSwatch, part.rhymeIndex) : null}
+                <div class="rounded border border-line p-1.5">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="min-w-0 truncate rounded-[3px] px-1.5 font-semibold"
+                      style:background={color ?? "var(--color-raised)"}
+                      style:color={color ? textOn(color) : undefined}>{partText(token, part)}</span
+                    >
+                    <select
+                      class="input ml-auto h-7! w-36! shrink-0 text-[0.9231rem]"
+                      aria-label="Rhyme group for {partText(token, part)}"
+                      value={part.rhymeIndex === null ? "" : String(part.rhymeIndex)}
+                      onchange={(event) => choosePartGroup(p, event.currentTarget.value)}
+                    >
+                      <option value="">None</option>
+                      {#each ws.groups as { group, names } (group)}
+                        <option value={String(group)}>{wordsOf(names)}</option>
+                      {/each}
+                      <option value="new">New group</option>
+                    </select>
+                  </div>
+                  {#if part.rhymeIndex !== null}
+                    <div class="mt-1 flex items-center gap-1">
+                      <span class="text-[0.8846rem] text-dim">Comes on</span>
+                      <span class="tabular flex-1 text-[0.9231rem] text-dim">{formatTime(partStartMs(token, part), true)}</span>
+                      <button class="btn btn-icon h-6! w-6!" aria-label="{partText(token, part)} comes on 50 milliseconds earlier" onclick={() => ws.nudgePart(ws.selectedWord, p, -NUDGE_MS)}>
+                        <Icon name="minus" size={12} />
+                      </button>
+                      <button class="btn btn-icon h-6! w-6!" aria-label="{partText(token, part)} comes on 50 milliseconds later" onclick={() => ws.nudgePart(ws.selectedWord, p, NUDGE_MS)}>
+                        <Icon name="plus" size={12} />
+                      </button>
+                      <button
+                        class="btn h-6! px-1.5! text-[0.8846rem]"
+                        title="Comes on at the playhead ({formatTime(ws.playheadMs, true)}), within the word"
+                        onclick={() => ws.setPartStartAtPlayhead(ws.selectedWord, p)}
+                      >
+                        At playhead
+                      </button>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+              <button class="btn w-full" onclick={() => ws.setWordParts(ws.selectedWord, token.text)}>Join the parts</button>
+            </div>
+          {/if}
         </fieldset>
       </div>
     {/if}

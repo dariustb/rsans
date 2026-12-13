@@ -1,5 +1,4 @@
-//! The Whisper models whisper.cpp can download, as the terminal UI lists them
-//! (engine/src/tui/rsans_whisper_models.cpp). They're read from a whisper.cpp
+//! The Whisper models whisper.cpp can download. They're read from a whisper.cpp
 //! checkout rather than written here, so the list stays current:
 //!   - names from models/download-ggml-model.sh (its `models="..."` list)
 //!   - sizes from the disk-size table in models/README.md

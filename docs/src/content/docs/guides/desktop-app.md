@@ -30,8 +30,8 @@ You can change the layout by dragging in the preview:
 Your work is saved as a `.rsans` project file, with every setting and every word.
 
 - `Ctrl+S` saves; a new project asks where first. `Ctrl+Shift+S` saves a copy somewhere else.
-- Closing a project or quitting with unsaved changes asks whether to save first.
-- **File > Open Sample Project** opens a ready-made project to try things out.
+- **Autosave** (on at first, in the **File** menu): once a project has been saved, it's saved again to the same file two seconds after each change, and when you close it or quit. A new project is saved the first time with `Ctrl+S`. The choice is remembered on this computer.
+- With autosave off, closing a project or quitting with unsaved changes asks whether to save first.
 
 ## Settings
 

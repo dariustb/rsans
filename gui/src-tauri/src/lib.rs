@@ -3,6 +3,7 @@ mod fonts;
 mod models;
 mod project;
 mod settings;
+mod tags;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -132,6 +133,24 @@ fn open_video(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The web pages the app links to, and the only ones `open_link` opens
+const LINKS: [&str; 2] = ["https://buymeacoffee.com/sleepy", "https://github.com/dariustb/rsans"];
+
+/// Opens one of the app's links in the default browser. The webview itself
+/// never leaves the app, and no other address is opened.
+#[tauri::command(async)]
+fn open_link(url: String) -> Result<(), String> {
+    if !LINKS.contains(&url.as_str()) {
+        return Err("Not one of the app's links".to_owned());
+    }
+    let mut opener = std::process::Command::new(OPENER)
+        .arg(&url)
+        .spawn()
+        .map_err(|error| format!("Couldn't open {url} with {OPENER}: {error}"))?;
+    std::thread::spawn(move || opener.wait());
+    Ok(())
+}
+
 /// The audio types the engine reads (AAC/M4A isn't one of them).
 const AUDIO_TYPES: [&str; 7] = ["wav", "flac", "ogg", "opus", "mp3", "aif", "aiff"];
 
@@ -142,6 +161,15 @@ fn read_audio(path: String) -> Result<Response, String> {
         return Err("Not an audio file type the engine reads".to_owned());
     }
     std::fs::read(&path).map(Response::new).map_err(|error| error.to_string())
+}
+
+/// The title, artist and (with `with_cover`) cover in the audio file's tags.
+#[tauri::command(async)]
+fn audio_tags(path: String, with_cover: bool) -> Result<tags::SongTags, String> {
+    if !has_extension(&path, &AUDIO_TYPES) {
+        return Err("Not an audio file type the engine reads".to_owned());
+    }
+    tags::read(&path, with_cover)
 }
 
 /// The splash window stays up at least this long, so a quick start doesn't
@@ -224,7 +252,9 @@ pub fn run() {
             read_cover,
             read_font,
             read_audio,
+            audio_tags,
             open_video,
+            open_link,
             engine::engine_run,
             engine::engine_control,
             project::open_project,
@@ -280,6 +310,13 @@ mod tests {
         let missing = folder.join("gone.mp4");
         assert!(video_to_open(missing.to_str().unwrap()).unwrap_err().contains("isn't there"));
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn only_the_apps_links_are_opened() {
+        assert!(open_link("https://example.com".to_owned()).is_err());
+        assert!(open_link("https://buymeacoffee.com/sleepy/../other".to_owned()).is_err());
+        assert!(open_link("file:///etc/passwd".to_owned()).is_err());
     }
 
     #[test]

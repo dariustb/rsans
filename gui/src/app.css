@@ -58,6 +58,15 @@
   background-attachment: fixed;
 }
 
+/* The mesh background of a video (video.background "mesh"), for the preview:
+   the same layers, fitted to the frame rather than the window, with grains
+   twice as big as the window's, as the engine draws them in video pixels. */
+@utility bg-mesh {
+  background-color: var(--grain-under);
+  background-image: var(--grain-layers);
+  background-size: 400px 400px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+
 /* Cards that sit on the grain, as frosted glass: the panel color, partly
    see-through, over the grain and glow blurred into a soft wash, with a faint
    light along the top edge. The text boxes in them stay solid. */
@@ -136,6 +145,35 @@
   .btn-primary:hover:not(:disabled) {
     border-color: var(--button-pink-hover);
     background: var(--button-pink-hover);
+  }
+  /* The workspace's background in small: pink and blue glowing through the
+     grain, stronger than the window's so they show on a button, with a faint
+     pink edge. Still dark enough under the glow for white text (about 8:1).
+     Hover brightens the glow; it sets the layers again, as .btn:hover's
+     background would otherwise take them away. */
+  .btn-mesh {
+    --mesh-pink: 0.42;
+    --mesh-blue: 0.48;
+    border-color: rgb(var(--glow-pink) / 0.45);
+    background-color: var(--grain-under);
+    background-image:
+      var(--grain),
+      radial-gradient(90% 140% at 0% 0%, rgb(var(--glow-pink) / var(--mesh-pink)), transparent 75%),
+      radial-gradient(90% 140% at 100% 100%, rgb(var(--glow-blue) / var(--mesh-blue)), transparent 75%);
+    background-size: 200px 200px, 100% 100%, 100% 100%;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .btn-mesh:hover:not(:disabled) {
+    --mesh-pink: 0.56;
+    --mesh-blue: 0.62;
+    border-color: rgb(var(--glow-pink) / 0.7);
+    background-color: var(--grain-under);
+    background-image:
+      var(--grain),
+      radial-gradient(90% 140% at 0% 0%, rgb(var(--glow-pink) / var(--mesh-pink)), transparent 75%),
+      radial-gradient(90% 140% at 100% 100%, rgb(var(--glow-blue) / var(--mesh-blue)), transparent 75%);
+    background-size: 200px 200px, 100% 100%, 100% 100%;
   }
   .btn-icon {
     width: 1.9rem;
