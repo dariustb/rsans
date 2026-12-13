@@ -5,6 +5,8 @@
 [![codecov][codecov-svg]][codecov-url]
 
 <!-- Readme Text -->
+<p align="center"><img src="gui/app-icon.svg" alt="RSANS icon: three lyric lines, each ending in its rhyme color" width="128" height="128"></p>
+
 # RSANS Lyric Alignment & Visualization Engine
 
 ## Overview

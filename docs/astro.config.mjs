@@ -8,6 +8,8 @@ export default defineConfig({
 		starlight({
 			title: 'RSANS',
 			description: 'Turn a song into a karaoke-style lyric video, offline.',
+			// The app's icon beside the title in the header (gui/app-icon.svg)
+			logo: { src: './src/assets/rsans-icon.svg', alt: '' },
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/dariustb/rsans' }],
 			sidebar: [
 				{
