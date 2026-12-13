@@ -24,6 +24,11 @@ Run these from this folder:
 | `npm run tauri build` | Build a release binary and installers |
 | `npm run check` | Type-check the frontend |
 | `npm test` | Run the frontend's unit tests (Vitest); `npm run test:watch` reruns them on changes |
+| `sh scripts/dev-desktop-entry.sh` | Linux, once: gives `tauri dev` windows the app's icon (see below); `--remove` undoes it |
+
+On Linux under Wayland, a window's icon comes from an installed `.desktop` file named after it (`rsans.desktop`), not from the app. Installers include one, but a dev build doesn't, so its window shows the desktop's fallback icon (an orange W on KDE) until you run the script above. It installs a hidden launcher and the icon for your user, in `~/.local/share`. Run it again after changing the icon.
+
+The icon's source is `app-icon.svg`. After changing it, render it to a 1024 px PNG and run `npx tauri icon <that PNG>` to remake `src-tauri/icons/` (then delete the `android/` and `ios/` folders it adds), render it again at 128 px as `static/favicon.png`, and copy it to `../docs/src/assets/rsans-icon.svg` and `../docs/public/favicon.svg`.
 
 ## Layout
 - `src/`: the SvelteKit frontend, built as a static single-page app
