@@ -28,23 +28,12 @@ class Argv {
 
 } // namespace
 
-TEST(ArgsTest, ParseArgsReturnsTuiGivenNoSubcommandInTerminal) {
+TEST(ArgsTest, ParseArgsReturnsHelpGivenNoSubcommand) {
     // Given
     Argv args({});
 
     // When
-    const Args result = parseArgs(args.argc(), args.argv(), true);
-
-    // Then
-    EXPECT_EQ(result.command, CommandType::Tui);
-}
-
-TEST(ArgsTest, ParseArgsReturnsHelpGivenNoSubcommandOutsideTerminal) {
-    // Given
-    Argv args({});
-
-    // When
-    const Args result = parseArgs(args.argc(), args.argv(), false);
+    const Args result = parseArgs(args.argc(), args.argv());
 
     // Then
     EXPECT_EQ(result.command, CommandType::Help);
@@ -52,29 +41,29 @@ TEST(ArgsTest, ParseArgsReturnsHelpGivenNoSubcommandOutsideTerminal) {
     EXPECT_NE(result.helpText.find("export"), std::string::npos);
 }
 
-TEST(ArgsTest, ParseArgsKeepsFfmpegPathGivenTuiLaunch) {
+TEST(ArgsTest, ParseArgsDefaultsFfmpegToPathLookupGivenNoFlag) {
+    Argv args({});
+    EXPECT_EQ(parseArgs(args.argc(), args.argv()).ffmpegPath, "ffmpeg");
+}
+
+TEST(ArgsTest, ParseArgsKeepsFfmpegPathGivenFlag) {
     // Given
-    Argv args({"--ffmpeg", "/opt/ffmpeg/bin/ffmpeg"});
+    Argv args({"--ffmpeg", "/opt/ffmpeg/bin/ffmpeg", "export", "-i", "in.rsans", "-o", "out.mp4"});
 
     // When
-    const Args result = parseArgs(args.argc(), args.argv(), true);
+    const Args result = parseArgs(args.argc(), args.argv());
 
     // Then
-    EXPECT_EQ(result.command, CommandType::Tui);
+    EXPECT_EQ(result.command, CommandType::Export);
     EXPECT_EQ(result.ffmpegPath, "/opt/ffmpeg/bin/ffmpeg");
 }
 
-TEST(ArgsTest, ParseArgsDefaultsFfmpegToPathLookupGivenNoFlag) {
-    Argv args({});
-    EXPECT_EQ(parseArgs(args.argc(), args.argv(), true).ffmpegPath, "ffmpeg");
-}
-
-TEST(ArgsTest, ParseArgsRunsSubcommandGivenSubcommandInTerminal) {
-    // Given: a subcommand always wins over opening the TUI
+TEST(ArgsTest, ParseArgsRunsAnalyzeGivenAnalyze) {
+    // Given
     Argv args({"analyze", "-i", "in.rsans", "-o", "out.rsans"});
 
     // When
-    const Args result = parseArgs(args.argc(), args.argv(), true);
+    const Args result = parseArgs(args.argc(), args.argv());
 
     // Then
     EXPECT_EQ(result.command, CommandType::Analyze);
@@ -82,12 +71,12 @@ TEST(ArgsTest, ParseArgsRunsSubcommandGivenSubcommandInTerminal) {
     EXPECT_EQ(result.analyze.output, "out.rsans");
 }
 
-TEST(ArgsTest, ParseArgsRunsSubcommandGivenSubcommandOutsideTerminal) {
+TEST(ArgsTest, ParseArgsRunsFullGivenFull) {
     // Given
     Argv args({"full", "-i", "in.rsans", "-o", "out.mp4"});
 
     // When
-    const Args result = parseArgs(args.argc(), args.argv(), false);
+    const Args result = parseArgs(args.argc(), args.argv());
 
     // Then
     EXPECT_EQ(result.command, CommandType::Full);
@@ -95,18 +84,10 @@ TEST(ArgsTest, ParseArgsRunsSubcommandGivenSubcommandOutsideTerminal) {
     EXPECT_EQ(result.full.output, "out.mp4");
 }
 
-TEST(ArgsTest, ParseArgsRecordsWhetherFfmpegWasGiven) {
-    Argv given({"--ffmpeg", "/opt/ffmpeg"});
-    EXPECT_TRUE(parseArgs(given.argc(), given.argv(), true).ffmpegGiven);
-
-    Argv none({});
-    EXPECT_FALSE(parseArgs(none.argc(), none.argv(), true).ffmpegGiven);
-}
-
 TEST(ArgsTest, HelpTextDescribesStepsInPlainWords) {
     Argv args({});
 
-    const std::string help = parseArgs(args.argc(), args.argv(), false).helpText;
+    const std::string help = parseArgs(args.argc(), args.argv()).helpText;
 
     EXPECT_NE(help.find("Transcribe the audio into timed words"), std::string::npos) << help;
     EXPECT_EQ(help.find("JSON"), std::string::npos) << help;
@@ -115,16 +96,16 @@ TEST(ArgsTest, HelpTextDescribesStepsInPlainWords) {
 
 TEST(ArgsTest, ParseArgsRecordsJsonFlag) {
     Argv given({"--json", "rhyme", "-i", "in.rsans", "-o", "out.rsans"});
-    EXPECT_TRUE(parseArgs(given.argc(), given.argv(), false).json);
+    EXPECT_TRUE(parseArgs(given.argc(), given.argv()).json);
 
     Argv none({"rhyme", "-i", "in.rsans", "-o", "out.rsans"});
-    EXPECT_FALSE(parseArgs(none.argc(), none.argv(), false).json);
+    EXPECT_FALSE(parseArgs(none.argc(), none.argv()).json);
 }
 
 TEST(ArgsTest, ParseArgsRunsValidateGivenSubcommand) {
     Argv args({"validate", "-i", "in.rsans"});
 
-    const Args result = parseArgs(args.argc(), args.argv(), false);
+    const Args result = parseArgs(args.argc(), args.argv());
 
     EXPECT_EQ(result.command, CommandType::Validate);
     EXPECT_EQ(result.validate.input, "in.rsans");

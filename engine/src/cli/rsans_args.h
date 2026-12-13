@@ -10,14 +10,12 @@ enum class CommandType {
     Export,
     Full,
     Validate,
-    Tui,   // No subcommand, run from a terminal: open the interactive UI
-    Help   // No subcommand, not run from a terminal: print helpText
+    Help   // No subcommand: print helpText
 };
 
 struct Args {
     CommandType command = CommandType::None;
     std::string ffmpegPath = "ffmpeg";
-    bool ffmpegGiven = false;  // --ffmpeg was passed (rather than the default)
     bool json = false;         // --json: report on stdout as events, for other programs
 
     struct AnalyzeOpts { std::string input; std::string output; } analyze;
@@ -29,11 +27,7 @@ struct Args {
     std::string helpText;  // Set when command is Help
 };
 
-// Parses the command line. With no subcommand, the result is Tui when stdin
-// and stdout are both a terminal, and Help otherwise (e.g. in a script or pipe).
+// Parses the command line. With no subcommand, the result is Help.
 Args parseArgs(int argc, char** argv);
-
-// As above, with whether this is an interactive terminal given explicitly
-Args parseArgs(int argc, char** argv, bool interactiveTerminal);
 
 #endif

@@ -7,7 +7,6 @@
 #include <rsans_rhyme.h>
 #include <rsans_signals.h>
 #include <rsans_task.h>
-#include <rsans_tui.h>
 #include <rsans_whisper.h>
 
 #include <iostream>
@@ -177,10 +176,6 @@ int main(int argc, char** argv) {
     EventReporter report(args.json ? &std::cout : nullptr);
 
     try {
-        if (args.command == CommandType::Tui) {
-            return runTui(args.ffmpegPath, args.ffmpegGiven);
-        }
-
         const CancelOnSignals signals;
         const CommandContext context{args.ffmpegPath, report, signals.flag()};
         return runCommand(args, context);

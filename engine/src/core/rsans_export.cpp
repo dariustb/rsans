@@ -184,7 +184,7 @@ int executeFfmpegBuild(const ProjectData& data,
                 << ":fontsdir=" << escapeFilterValue(fontsDir);
 
     // Arguments go straight to ffmpeg without a shell, so they need no quoting.
-    // -nostdin: don't read keypresses meant for the caller (e.g. a TUI)
+    // -nostdin: don't read keypresses meant for the caller
     // -nostats -progress pipe:1: replace the '\r' status line with
     //   machine-readable key=value progress lines on stdout
     const std::vector<std::string> args = {
