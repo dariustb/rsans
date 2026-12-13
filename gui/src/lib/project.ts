@@ -61,6 +61,9 @@ export interface ProjectFile {
 export const DEFAULT_HEADER_BACKGROUND = "#D98B71";
 // The title, artist and lyrics of projects that don't choose a color
 export const DEFAULT_TEXT_COLOR = "#000000";
+// A video background that isn't a color: the app's own dark mesh of pink and
+// blue glows under a fine grain, drawn by the engine (rsans_export.cpp)
+export const MESH_BACKGROUND = "mesh";
 
 export interface ValidationError {
   field: string; // Dotted path matching the JSON keys, e.g. "audio.path"

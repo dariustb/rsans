@@ -58,6 +58,15 @@
   background-attachment: fixed;
 }
 
+/* The mesh background of a video (video.background "mesh"), for the preview:
+   the same layers, fitted to the frame rather than the window, with grains
+   twice as big as the window's, as the engine draws them in video pixels. */
+@utility bg-mesh {
+  background-color: var(--grain-under);
+  background-image: var(--grain-layers);
+  background-size: 400px 400px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+
 /* Cards that sit on the grain, as frosted glass: the panel color, partly
    see-through, over the grain and glow blurred into a soft wash, with a faint
    light along the top edge. The text boxes in them stay solid. */

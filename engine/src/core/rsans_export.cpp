@@ -43,6 +43,73 @@ std::string escapeFilterValue(const std::string& value) {
     return escapeChars(optionLevel, "\\'[],;");
 }
 
+// One of the mesh's glows: a radial gradient, as CSS draws one, from its color
+// at the center to clear at 70% of the way to its edge
+struct Glow {
+    double x, y;              // Center, as a fraction of the width and height
+    double radiusX, radiusY;  // As a fraction of the width and height
+    int rgb[3];
+    double alpha;
+};
+
+// The app's background (gui/src/app.css: --grain-under and --grain-layers),
+// bottom glow first
+const int meshBase[3] = {0x0e, 0x0f, 0x12};
+const Glow meshGlows[] = {
+    {0.22, 0.78, 0.40, 0.40, {236, 102, 170}, 0.07},
+    {0.85, 0.10, 0.40, 0.45, {84, 132, 255}, 0.08},
+    {0.90, 0.72, 0.55, 0.60, {84, 132, 255}, 0.18},
+    {0.10, 0.12, 0.55, 0.60, {236, 102, 170}, 0.14},
+};
+
+// A geq expression for one channel of the mesh. Each glow's strength goes in
+// a variable, then the grain's: white, in 2-pixel grains so it survives the
+// encoder, as faint as the app's (0.2 * noise - 0.07, noise averaging 0.5).
+std::string meshChannel(int channel) {
+    std::ostringstream expr;
+    constexpr int count = sizeof(meshGlows) / sizeof(meshGlows[0]);
+    for (int i = 0; i < count; ++i) {
+        const Glow& g = meshGlows[i];
+        expr << "st(" << i << "," << g.alpha << "*max(0,1-hypot((X/W-" << g.x << ")/" << g.radiusX
+             << ",(Y/H-" << g.y << ")/" << g.radiusY << ")/0.7));";
+    }
+    // Two hashes of the grain's position, each 0 to 1, averaged for noise
+    const auto hash = [](double a, double b, double scale) {
+        std::ostringstream h;
+        h.precision(10);
+        h << "mod(abs(sin(floor(X/2)*" << a << "+floor(Y/2)*" << b << "))*" << scale << ",1)";
+        return h.str();
+    };
+    expr << "st(" << count << ",max(0,0.1*(" << hash(12.9898, 78.233, 43758.5453) << "+"
+         << hash(39.346, 11.135, 24634.6345) << ")-0.07));";
+
+    std::string value = std::to_string(meshBase[channel]);
+    for (int i = 0; i < count; ++i) {
+        value = "(" + value + ")*(1-ld(" + std::to_string(i) + "))+" +
+                std::to_string(meshGlows[i].rgb[channel]) + "*ld(" + std::to_string(i) + ")";
+    }
+    expr << "(" << value << ")*(1-ld(" << count << "))+255*ld(" << count << ")";
+    return expr.str();
+}
+
+// The lavfi source behind the video: a plain color, or the mesh, drawn once
+// and repeated for the whole video
+std::string backgroundSource(const ProjectData& data) {
+    std::ostringstream source;
+    const std::string size = std::to_string(data.video.width) + "x" + std::to_string(data.video.height);
+    if (data.video.background != MESH_BACKGROUND) {
+        source << "color=c=" << escapeFilterValue(data.video.background)
+               << ":s=" << size << ":d=" << data.audio.length;
+        return source.str();
+    }
+    source << "color=c=black:s=" << size << ":r=25:d=0.04,format=gbrp,geq="
+           << "r=" << escapeFilterValue(meshChannel(0))
+           << ":g=" << escapeFilterValue(meshChannel(1))
+           << ":b=" << escapeFilterValue(meshChannel(2))
+           << ",loop=loop=-1:size=1,trim=duration=" << data.audio.length;
+    return source.str();
+}
+
 // Lines ffmpeg writes for -progress are "key=value" with no spaces, unlike
 // its log lines
 bool isProgressLine(const std::string& line) {
@@ -102,11 +169,6 @@ int executeFfmpegBuild(const ProjectData& data,
                        const FfmpegOutputHandler& onOutput,
                        const ProgressHandler& onProgress,
                        const CancelFlag* cancel) {
-    std::ostringstream colorSource;
-    colorSource << "color=c=" << escapeFilterValue(data.video.background)
-                << ":s=" << data.video.width << "x" << data.video.height
-                << ":d=" << data.audio.length;
-
     std::ostringstream filterGraph;
     filterGraph << "movie=" << escapeFilterValue(data.header.media) << ","
                 << "scale=" << data.video.width << ":-1";
@@ -127,7 +189,7 @@ int executeFfmpegBuild(const ProjectData& data,
     //   machine-readable key=value progress lines on stdout
     const std::vector<std::string> args = {
         ffmpegPath, "-nostdin", "-nostats", "-progress", "pipe:1", "-y",
-        "-f", "lavfi", "-i", colorSource.str(),
+        "-f", "lavfi", "-i", backgroundSource(data),
         "-i", data.audio.path,
         "-vf", filterGraph.str(),
         "-c:v", "libx264", "-c:a", "aac", "-shortest",

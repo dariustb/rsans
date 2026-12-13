@@ -2,7 +2,7 @@
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import { fonts, previewFamily } from "#lib/fonts.svelte.ts";
   import { ws } from "#lib/workspace.svelte.ts";
-  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, groupColor, isComma, type Token } from "#lib/project.ts";
+  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, groupColor, isComma, type Token } from "#lib/project.ts";
   import { LEFT_MARGIN } from "#lib/line-fit.ts";
   import { planScroll, scrollOffsetAt } from "#lib/scroll.ts";
 
@@ -282,11 +282,11 @@
     <div bind:clientWidth={boxWidth} bind:clientHeight={boxHeight} class="flex h-full w-full items-center justify-center overflow-hidden">
       <div bind:this={frame} class="relative overflow-hidden shadow-lg ring-1 ring-black/40" style:width="{width * scale}px" style:height="{height * scale}px">
         <div
-          class="absolute left-0 top-0 origin-top-left overflow-hidden"
+          class={["absolute left-0 top-0 origin-top-left overflow-hidden", ws.project && video.background === MESH_BACKGROUND && "bg-mesh"]}
           style:width="{width}px"
           style:height="{height}px"
           style:transform="scale({scale})"
-          style:background={ws.project ? video.background : "var(--color-raised)"}
+          style:background={!ws.project ? "var(--color-raised)" : video.background === MESH_BACKGROUND ? undefined : video.background}
         >
           {#if ws.project}
             {#if cover}

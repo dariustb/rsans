@@ -4,7 +4,7 @@
   import Icon from "#lib/components/Icon.svelte";
   import PathInput from "#lib/components/PathInput.svelte";
   import { sampleProject } from "#lib/engine-simulated.ts";
-  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, defaultProject, type ProjectFile } from "#lib/project.ts";
+  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, defaultProject, type ProjectFile } from "#lib/project.ts";
   import { folderOf, formatSize, modelLabel, ws } from "#lib/workspace.svelte.ts";
 
   const project = $derived(ws.project as ProjectFile);
@@ -31,6 +31,26 @@
     context.fillStyle = color;
     return /^#[0-9a-f]{6}$/i.test(context.fillStyle) ? context.fillStyle : "#ffffff";
   }
+  // The mesh is dark, so choosing it turns the lyrics white; they can be
+  // changed after. Going back to a color undoes that if they're still white,
+  // so they don't vanish on the white background it starts with.
+  const MESH_TEXT_COLOR = "#FFFFFF";
+  function chooseMesh(mesh: boolean) {
+    const standard = defaultProject().video.background;
+    if (mesh === (project.video.background === MESH_BACKGROUND)) {
+      return;
+    }
+    if (mesh) {
+      project.video.background = MESH_BACKGROUND;
+      project.layout.textColor = MESH_TEXT_COLOR;
+    } else {
+      project.video.background = standard;
+      if (project.layout.textColor?.toUpperCase() === MESH_TEXT_COLOR) {
+        delete project.layout.textColor; // Back to the default, as in projects that never chose
+      }
+    }
+  }
+
   const offeredModels = $derived(ws.models.filter((model) => showAllModels || model.main || model === chosenModel));
 
   const IMAGE = { name: "Images", extensions: ["png", "jpg", "jpeg", "bmp", "gif", "tga"] };
@@ -223,6 +243,7 @@
       <Field label="Background" field="video.background" hint="Behind the lyrics, below the cover">
         {#snippet children({ id, invalid, describedBy })}
           {@const standard = defaultProject().video.background}
+          {@const mesh = project.video.background === MESH_BACKGROUND}
           <div class="flex items-center gap-2">
             <input
               {id}
@@ -230,15 +251,26 @@
               class="h-8 w-11 cursor-default rounded border border-line-strong bg-transparent"
               aria-invalid={invalid}
               aria-describedby={describedBy}
-              bind:value={() => pickerColor(project.video.background || standard), (color) => (project.video.background = color)}
+              bind:value={() => pickerColor(mesh ? standard : project.video.background || standard), (color) => (project.video.background = color)}
             />
-            <span class="tabular font-mono text-[0.9231rem] text-dim">
-              {project.video.background.startsWith("#") ? project.video.background.toUpperCase() : project.video.background || standard}
-            </span>
+            {#if !mesh}
+              <span class="tabular font-mono text-[0.9231rem] text-dim">
+                {project.video.background.startsWith("#") ? project.video.background.toUpperCase() : project.video.background || standard}
+              </span>
+            {/if}
             {#if project.video.background !== standard}
-              <button class="btn ml-auto" onclick={() => (project.video.background = standard)}>Reset</button>
+              <button class="btn ml-auto" onclick={() => (mesh ? chooseMesh(false) : (project.video.background = standard))}>Reset</button>
             {/if}
           </div>
+          <button
+            class="btn mt-1.5"
+            aria-pressed={mesh}
+            onclick={() => chooseMesh(!mesh)}
+            title="The app's own dark mesh of pink and blue glows under a fine grain; the lyrics turn white"
+          >
+            <span class="size-3.5 rounded-sm bg-mesh ring-1 ring-line-strong"></span>
+            RSANS-style
+          </button>
         {/snippet}
       </Field>
     </section>

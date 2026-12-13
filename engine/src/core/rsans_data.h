@@ -51,6 +51,9 @@ struct ValidationError {
 inline const std::string DEFAULT_HEADER_BACKGROUND = "#D98B71";
 // The title, artist and lyrics of projects that don't choose a color
 inline const std::string DEFAULT_TEXT_COLOR = "#000000";
+// A video.background that isn't a color: the app's own dark mesh of pink and
+// blue glows under a fine grain
+inline const std::string MESH_BACKGROUND = "mesh";
 
 struct ProjectData {
     struct HeaderData {
@@ -84,6 +87,7 @@ struct ProjectData {
     struct VideoConfig {
         int width = 0;
         int height = 0;
+        // An FFmpeg color, or MESH_BACKGROUND
         std::string background;
     } video;
     
