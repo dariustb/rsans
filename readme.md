@@ -27,7 +27,7 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
 - Accepts WAV, FLAC, OGG, Opus, MP3 and AIFF audio at any sample rate (AAC/M4A is not supported)
 - Word-level timing via offline speech recognition
 - Automatic rhyme detection, with rhyming words color-grouped
-- Karaoke-style word highlighting, with lyrics that scroll when there are more lines than fit
+- Karaoke-style word highlighting, with lyrics that scroll smoothly when there are more lines than fit, and can rubberband back to the start so the video loops
 - Colors for the lyrics, the title and artist, the header box and the background; lyrics left-aligned or centered
 - Song playback in the lyrics view (play, pause, stop)
 - Video export with burned-in visuals using FFmpeg
@@ -220,7 +220,7 @@ rsans-engine --json analyze -i project.rsans -o out.rsans
 `full` reports the steps in turn. Progress restarts from 0 for each.
 
 ## Project File
-A project is a `.rsans` file containing JSON. The interactive UI saves projects with this extension; the command line reads and writes any file name (older `.json` projects work everywhere). Every field shown below is required except `cmudict`, and `header.mediaHeight`, `header.mediaOffset`, `header.background`, `header.textColor`, `header.width`, `layout.align` and `layout.textColor` (not shown) are optional too, though a required path can be an empty string until a step needs it. A missing field or a wrong type stops the project being read, with an error saying where (`Invalid project file: (/header) key 'title' not found`). Fields RSANS doesn't know about are ignored, and aren't kept when it writes a project. A minimal one, before `analyze` has been run:
+A project is a `.rsans` file containing JSON. The interactive UI saves projects with this extension; the command line reads and writes any file name (older `.json` projects work everywhere). Every field shown below is required except `cmudict`, and `header.mediaHeight`, `header.mediaOffset`, `header.background`, `header.textColor`, `header.width`, `layout.align`, `layout.textColor` and `layout.rubberband` (not shown) are optional too, though a required path can be an empty string until a step needs it. A missing field or a wrong type stops the project being read, with an error saying where (`Invalid project file: (/header) key 'title' not found`). Fields RSANS doesn't know about are ignored, and aren't kept when it writes a project. A minimal one, before `analyze` has been run:
 ```json
 {
     "header": {
@@ -257,6 +257,7 @@ A project is a `.rsans` file containing JSON. The interactive UI saves projects 
 | `audio.length` | Seconds. Leave `null` to have it measured from the audio |
 | `layout.align` | Optional. `left` or `center`: whether each line of lyrics starts at the left margin or is centered on the video. Leave it out for `left` |
 | `layout.textColor` | Optional. The lyrics' `#RRGGBB` color. Leave it out for black. Rhyme highlights are drawn behind the words in their own colors |
+| `layout.rubberband` | Optional. When there are more lines than fit, the lyrics scroll at a steady pace, rest after the last word, and at the very end of the video snap back to where they started, like a rubber band, so the video loops seamlessly. Set it to `false` to leave them where the last words stop instead. Leave it out for `true` |
 | `video.width`, `video.height` | Required, positive, and even (required by the H.264 encoder) |
 | `video.background` | Required. An FFmpeg color name or hex value |
 | `model.path` | Whisper model, required by `analyze` |

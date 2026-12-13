@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <thread>
@@ -231,6 +232,8 @@ class RsansApp {
     int d_fileSelected = 0;
     int d_fileCursor = 0;  // In the search box
     bool d_showAllFiles = false;
+    // The checkboxes of on/off settings, by field key (a map, so each keeps its address)
+    std::map<std::string, bool> d_toggles;
     std::string d_fileError;
 
     // Settings

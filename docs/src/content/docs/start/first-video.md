@@ -12,7 +12,7 @@ This walks through one song with the desktop app. The steps are along the top of
 - **Song**: the title, the artist, the audio file and the cover image, and the header's font, sizes and colors.
 - **Transcription**: the Whisper model. `base.en` is a good start; if it isn't installed yet, choose it and press **Download**. A larger model is slower but hears more words correctly.
 - **Video**: its width and height (1080 × 1920 to start) and background color.
-- **Lyrics**: the font, its size and line height, whether lines are left-aligned or centered, and their color.
+- **Lyrics**: the font, its size and line height, whether lines are left-aligned or centered, their color, and whether lyrics that scroll rubberband back to the start at the end of the video, so it loops seamlessly.
 - **Rhyme colors**: one color per rhyme group, used in turn.
 
 The video preview on the right shows the result as you go. You can drag the cover's border, move the cover inside it, and drag the sides of the header box.

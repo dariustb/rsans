@@ -17,13 +17,34 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 constexpr int VIDEO_START_TIME = 0;
 constexpr int LYRICS_BOTTOM_MARGIN = 75;  // Below the lowest line that scrolling shows
-constexpr int SCROLL_MS = 300;            // How long the lyrics take to slide up a line
+constexpr int RETURN_MS = 1500;           // How long the lyrics take to rubberband back to the start, at the end of the video
+constexpr int MIN_RETURN_MS = 500;        // As short as the return gets, to keep BREATHING_MS after the last word
+constexpr int BREATHING_MS = 2000;        // Kept still after the last word, as far as there's time, before the return
+constexpr int STOP_MS = 1000;             // How long the lyrics take to slow to a stop after the last word
+constexpr int RETURN_STEPS = 24;          // Straight slides the return is made of
+constexpr int STOP_STEPS = 4;             // Straight slides the stop is made of, easing out
+
+// How much of the way back is still to go, part way (0 to 1) through the
+// return: snapping back, overshooting the start and settling on it as a
+// stretched rubber band does, exactly there at the end
+double rubberbandLeft(double progress) {
+    constexpr double DAMPING = 5;      // How quickly the swings die down
+    constexpr double SWINGS = 2.5;     // Half swings: it crosses the start at 0.2 and 0.6, and lands at 1
+    constexpr double PI = 3.14159265358979323846;
+    return std::exp(-DAMPING * progress) * std::cos(SWINGS * PI * progress);
+}
+
+// Subtitle times are in hundredths of a second
+int64_t roundToCs(double ms) { return std::llround(ms / 10.0) * 10; }
+int64_t floorToCs(double ms) { return static_cast<int64_t>(std::floor(ms / 10.0)) * 10; }
+int64_t ceilToCs(double ms) { return static_cast<int64_t>(std::ceil(ms / 10.0)) * 10; }
 
 namespace StyleName {
     std::string LyricText = "LyricText";
@@ -302,10 +323,14 @@ void Ass::buildHeaderLabel(std::ostringstream& ss) {
     ss << Dialogue(StyleName::HeaderBackground, Layer::HeaderBackground, VIDEO_START_TIME, audioLengthMs, headerLeftX, headerTopY, headerWidth, headerHeight).toAssLine();
 }
 
-// When the lyrics have more lines than fit, the line being sung is kept about a
-// third of the way down, until the last line reaches the bottom
+// When the lyrics have more lines than fit, they scroll at one speed while
+// they're sung, fitted to when the lines start so the line being sung stays
+// about a third of the way down: the first lines start further down, and the
+// last ones carry on up. After the last word they slow to a stop and stay
+// there to be read; then, at the very end and if the project wants, they
+// rubberband back to where they started, so the video loops seamlessly.
 void Ass::planScroll() {
-    d_scroll = {{0, 0}};
+    d_scroll = {{0, 0.0}};
     const int total = static_cast<int>(d_lineInfo_p->lines.size());
     const double bottom = d_data.video.height - LYRICS_BOTTOM_MARGIN;
     d_visibleLines = std::max(1, static_cast<int>(std::floor((bottom - d_topMargin) / d_lineHeight)));
@@ -313,62 +338,144 @@ void Ass::planScroll() {
     if (!d_linesOverflow) {
         return;
     }
+
+    // The straight line nearest each line's start (lines not timed yet, which
+    // start at 0, left out), as lines per millisecond
+    std::vector<std::pair<double, double>> starts;  // ms, line
+    for (int line = 0; line < total; ++line) {
+        if (d_lineInfo_p->lineStartMs.at(line) > 0) {
+            starts.emplace_back(d_lineInfo_p->lineStartMs.at(line), line);
+        }
+    }
+    if (starts.size() < 2) {
+        return;  // Untimed lyrics open on the first lines and don't scroll
+    }
+    double meanMs = 0, meanLine = 0;
+    for (const auto& [ms, line] : starts) {
+        meanMs += ms / starts.size();
+        meanLine += line / starts.size();
+    }
+    double spread = 0, together = 0;
+    for (const auto& [ms, line] : starts) {
+        spread += (ms - meanMs) * (ms - meanMs);
+        together += (ms - meanMs) * (line - meanLine);
+    }
+    if (spread <= 0 || together <= 0) {
+        return;
+    }
+    const double linesPerMs = together / spread;
     const int focusRow = d_visibleLines / 3;
-    const int maxOffset = total - d_visibleLines;
-    for (int line = 1; line < total; ++line) {
-        const int offset = std::clamp(line - focusRow, 0, maxOffset);
-        if (offset == d_scroll.back().offset) {
-            continue;
+    const auto offsetAt = [&](double ms) { return meanLine + (ms - meanMs) * linesPerMs - focusRow; };
+
+    const int64_t songEnd = static_cast<int64_t>(d_data.audio.length * 1000);
+    int64_t lastWordEnd = 0;
+    for (const Token& token : d_data.tokens) {
+        lastWordEnd = std::max<int64_t>(lastWordEnd, token.endMs);
+    }
+    const int64_t lyricsEnd = roundToCs(lastWordEnd);
+    // Where they'd be without the return: gliding on after the last word, slowing to a stop
+    const auto settledAt = [&](double ms) {
+        if (ms <= lyricsEnd) {
+            return offsetAt(ms);
         }
-        const int64_t startMs = std::max<int64_t>(d_lineInfo_p->lineStartMs.at(line), d_scroll.back().startMs);
-        if (startMs == 0) {
-            continue;  // Lines not timed yet, or sung from the very start, don't scroll the opening view
+        const double progress = std::min(1.0, (ms - lyricsEnd) / STOP_MS);
+        return offsetAt(lyricsEnd) + linesPerMs * STOP_MS * (progress - progress * progress / 2);
+    };
+    const double opening = offsetAt(0);
+    d_scroll = {{0, opening}};
+    if (lyricsEnd <= 0) {
+        return;
+    }
+
+    // The return ends with the song, shortened if need be to leave BREATHING_MS
+    // after the last word; with too little time for it, there's none
+    const int64_t returnStart = roundToCs(
+        songEnd - std::clamp<int64_t>(songEnd - lyricsEnd - BREATHING_MS, MIN_RETURN_MS, RETURN_MS));
+    const int64_t returnMs = songEnd - returnStart;
+    const bool returns = d_data.layout.rubberband && songEnd > 0 && returnStart >= lyricsEnd && returnMs > 0;
+
+    d_scroll.push_back({lyricsEnd, offsetAt(lyricsEnd)});
+    for (int step = 1; step <= STOP_STEPS; ++step) {
+        const int64_t at = roundToCs(lyricsEnd + static_cast<double>(STOP_MS) * step / STOP_STEPS);
+        if (returns && at >= returnStart) {
+            break;
         }
-        if (startMs == d_scroll.back().startMs && d_scroll.size() > 1) {
-            d_scroll.back().offset = offset;  // Lines starting together scroll as one step
-        } else {
-            d_scroll.push_back({startMs, offset});
-        }
+        d_scroll.push_back({at, settledAt(at)});
+    }
+    if (!returns) {
+        return;
+    }
+    const double closing = settledAt(returnStart);
+    if (returnStart > d_scroll.back().startMs) {
+        d_scroll.push_back({returnStart, closing});
+    }
+    for (int step = 1; step <= RETURN_STEPS; ++step) {
+        const double progress = static_cast<double>(step) / RETURN_STEPS;
+        const int64_t at = step == RETURN_STEPS ? songEnd : roundToCs(returnStart + returnMs * progress);
+        const double left = step == RETURN_STEPS ? 0 : rubberbandLeft(progress);
+        d_scroll.push_back({at, opening + (closing - opening) * left});
     }
 }
 
 void Ass::addLyricEvents(std::ostringstream& ss, const std::string& styleName, int layer, int64_t start,
                          int64_t end, const std::string& text, int x, std::size_t line) {
-    const auto yAt = [&](int offset) {
-        return static_cast<int>(std::lround(d_topMargin + (static_cast<int>(line) - offset) * d_lineHeight));
+    const auto yAt = [&](double offset) {
+        return std::round((d_topMargin + (static_cast<double>(line) - offset) * d_lineHeight) * 100) / 100;
     };
     if (!d_linesOverflow) {
-        ss << Dialogue(styleName, layer, start, end, text, x, yAt(0)).toAssLine();
+        ss << Dialogue(styleName, layer, start, end, text, x, std::lround(yAt(0))).toAssLine();
         return;
     }
 
     const int64_t songEnd = static_cast<int64_t>(d_data.audio.length * 1000);
-    const auto shown = [&](int offset) {
-        const int row = static_cast<int>(line) - offset;
-        return row >= -1 && row <= d_visibleLines;
-    };
+    // One event for each stretch between steps that the line is on screen for,
+    // gliding steadily across it
     for (std::size_t i = 0; i < d_scroll.size(); ++i) {
-        const int64_t stepStart = d_scroll[i].startMs;
-        const int64_t stepEnd = i + 1 < d_scroll.size() ? d_scroll[i + 1].startMs : songEnd;
-        const int64_t from = std::max(start, stepStart);
+        const ScrollStep& step = d_scroll[i];
+        const bool last = i + 1 == d_scroll.size();
+        const int64_t stepEnd = last ? std::max(songEnd, step.startMs) : d_scroll[i + 1].startMs;
+        const int64_t from = std::max(start, step.startMs);
         const int64_t to = std::min(end, stepEnd);
-        const int offset = d_scroll[i].offset;
-        const int previous = i > 0 ? d_scroll[i - 1].offset : offset;
-        if (from >= to || (!shown(offset) && !shown(previous))) {
+        if (from >= to) {
+            continue;
+        }
+        const auto offsetAt = [&](double ms) {
+            return last ? step.offset
+                        : step.offset + (d_scroll[i + 1].offset - step.offset) * (ms - step.startMs) /
+                                            static_cast<double>(stepEnd - step.startMs);
+        };
+
+        // Rows down from the top; the line is in view between -1 and the bottom
+        const double fromRow = static_cast<double>(line) - offsetAt(from);
+        const double toRow = static_cast<double>(line) - offsetAt(to);
+        double shownFrom = 0, shownTo = 1;  // Fractions of from-to
+        if (fromRow == toRow) {
+            if (fromRow <= -1 || fromRow >= d_visibleLines) {
+                continue;
+            }
+        } else {
+            const double aboveAt = (-1 - fromRow) / (toRow - fromRow);
+            const double belowAt = (d_visibleLines - fromRow) / (toRow - fromRow);
+            shownFrom = std::max(0.0, std::min(aboveAt, belowAt));
+            shownTo = std::min(1.0, std::max(aboveAt, belowAt));
+            if (shownFrom >= shownTo) {
+                continue;
+            }
+        }
+        const int64_t eventStart = floorToCs(from + (to - from) * shownFrom);
+        const int64_t eventEnd = ceilToCs(from + (to - from) * shownTo);
+        if (eventStart >= eventEnd) {
             continue;
         }
 
-        Dialogue dialogue(styleName, layer, from, to, text, x, yAt(offset));
-        // Sliding into place, if this step's slide is still going when it appears
-        const int64_t slideEnd = stepStart + std::min<int64_t>(SCROLL_MS, stepEnd - stepStart);
-        if (previous != offset && from < slideEnd) {
-            const double progress = static_cast<double>(from - stepStart) / (slideEnd - stepStart);
-            dialogue.posY = static_cast<int>(std::lround(yAt(previous) + (yAt(offset) - yAt(previous)) * progress));
+        Dialogue dialogue(styleName, layer, eventStart, eventEnd, text, x, yAt(offsetAt(eventStart)));
+        const double endY = yAt(offsetAt(eventEnd));
+        if (endY != dialogue.posY) {
             dialogue.moves = true;
             dialogue.moveToX = x;
-            dialogue.moveToY = yAt(offset);
+            dialogue.moveToY = endY;
             dialogue.moveStart = 0;
-            dialogue.moveEnd = static_cast<int>(slideEnd - from);
+            dialogue.moveEnd = static_cast<int>(eventEnd - eventStart);
         }
         dialogue.clipped = true;
         dialogue.clipX1 = 0;
@@ -450,7 +557,7 @@ std::string Ass::Style::toAssLine() const {
 }
 
 Ass::Dialogue::Dialogue(const std::string& styleName, const int layer, const int64_t startTime, const int64_t endTime,
-    const std::string text, const int posX, const int posY)
+    const std::string text, const int posX, const double posY)
     : styleName(styleName)
     , layer(layer)
     , startTime(startTime)

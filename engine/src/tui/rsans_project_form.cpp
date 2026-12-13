@@ -77,6 +77,21 @@ FormField integerField(std::string section, std::string label, std::string key, 
     return field;
 }
 
+// A field that turns a bool member on or off, reached the same way
+template <typename Member>
+FormField toggleField(std::string section, std::string label, std::string key, Member member) {
+    FormField field = textField(std::move(section), std::move(label), std::move(key), FieldKind::Toggle);
+    field.read = [member](const ProjectData& p) { return member(p) ? TOGGLE_ON : TOGGLE_OFF; };
+    field.write = [member](ProjectData& p, const std::string& text) {
+        if (text != TOGGLE_ON && text != TOGGLE_OFF) {
+            return std::string("must be on or off");
+        }
+        member(p) = text == TOGGLE_ON;
+        return std::string();
+    };
+    return field;
+}
+
 FormField colorsField() {
     FormField field = textField("Colors", "Rhyme colors", "colorSwatch", FieldKind::Colors);
     field.read = [](const ProjectData& p) {
@@ -171,6 +186,8 @@ ProjectForm::ProjectForm(ProjectData initial)
                      [](auto& p) -> auto& { return p.layout.fontSize; }));
     add(integerField("Lyrics", "Line height", "layout.lineHeight",
                      [](auto& p) -> auto& { return p.layout.lineHeight; }));
+    add(toggleField("Lyrics", "Rubberband", "layout.rubberband",
+                    [](auto& p) -> auto& { return p.layout.rubberband; }));
 
     add(stringField("Analysis", "Whisper model", "model.path", FieldKind::Path,
                     [](auto& p) -> auto& { return p.model.base; }));

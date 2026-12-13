@@ -15,8 +15,12 @@ enum class FieldKind {
     Text,     // Free text
     Path,     // A file path
     Integer,  // A whole number
-    Colors    // A list of #RRGGBB colors, separated by commas or spaces
+    Colors,   // A list of #RRGGBB colors, separated by commas or spaces
+    Toggle    // On or off: TOGGLE_ON or TOGGLE_OFF
 };
+
+inline const std::string TOGGLE_ON = "on";
+inline const std::string TOGGLE_OFF = "off";
 
 // One editable setting. The UI edits `text` directly; ProjectForm::apply()
 // parses it into the project.

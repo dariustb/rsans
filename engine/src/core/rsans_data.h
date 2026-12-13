@@ -96,6 +96,10 @@ struct ProjectData {
         std::string align;
         // The lyrics' color, #RRGGBB. Empty for the default, DEFAULT_TEXT_COLOR.
         std::string textColor;
+        // When the lyrics scroll, they rubberband back to the start at the end
+        // of the video, so it loops seamlessly; otherwise they stay where the
+        // last words leave them. On for projects that don't choose.
+        bool rubberband = true;
     } layout;
 
     struct ModelPaths {

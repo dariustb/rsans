@@ -124,9 +124,12 @@
   const scrollPlan = $derived(
     planScroll(
       lines.map((line) => line[0].startMs),
+      ws.tokens.reduce((end, token) => Math.max(end, token.endMs), 0),
+      ws.durationMs,
       lyricsTop,
       height,
       lineHeight,
+      layout?.rubberband ?? true,
     ),
   );
   const scrollOffset = $derived(scrollPlan.overflows ? scrollOffsetAt(scrollPlan, ws.playheadMs) : 0);

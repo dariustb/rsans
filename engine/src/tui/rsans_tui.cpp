@@ -44,6 +44,14 @@ constexpr int labelWidth = 20;
 // The validation message for an empty mandatory field (see rsans_data.cpp)
 const std::string requiredMessage = "is required";
 
+// What an on/off setting does, beside its checkbox
+std::string toggleLabel(const std::string& key) {
+    if (key == "layout.rubberband") {
+        return "Snap scrolled lyrics back to the start at the end, so the video loops";
+    }
+    return "";
+}
+
 std::string percent(double fraction) {
     return std::to_string(static_cast<int>(fraction * 100.0 + 0.5)) + "%";
 }
@@ -1272,6 +1280,20 @@ Component RsansApp::makeProjectTab() {
             continue;
         }
 
+        if (field.kind == FieldKind::Toggle) {
+            // A checkbox, kept in step with the field's text when it's drawn
+            CheckboxOption toggleOption = CheckboxOption::Simple();
+            toggleOption.on_change = [this, &field] {
+                field.text = d_toggles[field.key] ? TOGGLE_ON : TOGGLE_OFF;
+                d_form.apply();
+            };
+            d_toggles[field.key] = field.text == TOGGLE_ON;
+            Component toggle = Checkbox(toggleLabel(field.key), &d_toggles[field.key], toggleOption);
+            inputs.push_back(toggle);
+            rows.push_back({&field, toggle, nullptr});
+            continue;
+        }
+
         InputOption option = singleLineInput();
         option.on_change = [this, key = field.key] {
             d_form.apply();
@@ -1393,6 +1415,9 @@ Component RsansApp::makeProjectTab() {
                                           paragraph(warning) | color(ftxui::Color::Yellow)}));
                 }
                 continue;
+            }
+            if (field->kind == FieldKind::Toggle) {
+                d_toggles[field->key] = field->text == TOGGLE_ON;  // As loaded or reset
             }
             Element row = hbox({
                 text("  " + field->label) | size(WIDTH, EQUAL, labelWidth),

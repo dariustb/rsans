@@ -1622,6 +1622,37 @@ TEST(ProjectDataTest, ToJsonKeepsCenterAlignAndOmitsLeft) {
     EXPECT_FALSE(leftJson["layout"].contains("align"));
 }
 
+TEST(ProjectDataTest, ReadsRubberbandAndWritesItOnlyWhenOff) {
+    // Given
+    const std::string withRubberband = R"({
+        "header": {"fontName": "Arial", "fontPath": "fonts/arial.ttf", "title": "T", "titleSize": 64, "artist": "A", "artistSize": 36, "media": "c.png"},
+        "audio": {"path": "test.wav", "length": 10},
+        "video": {"width": 1080, "height": 1920, "background": "#000000"},
+        "layout": {"fontName": "Arial", "fontPath": "fonts/arial.ttf", "fontSize": 48, "lineHeight": 60RUBBERBAND},
+        "model": {"path": "models/base.bin"},
+        "colorSwatch": [],
+        "tokens": []
+    })";
+    const auto withValue = [&](const std::string& value) {
+        std::string text = withRubberband;
+        text.replace(text.find("RUBBERBAND"), 10, value);
+        return text;
+    };
+
+    // When
+    const ProjectData unchosen(withValue(""));
+    const ProjectData off(withValue(R"(, "rubberband": false)"));
+    const ProjectData on(withValue(R"(, "rubberband": true)"));
+
+    // Then: on unless turned off, and only written when it is
+    EXPECT_TRUE(unchosen.layout.rubberband);
+    EXPECT_FALSE(off.layout.rubberband);
+    EXPECT_TRUE(on.layout.rubberband);
+    EXPECT_EQ(json::parse(off.toJson())["layout"]["rubberband"], false);
+    EXPECT_FALSE(json::parse(on.toJson())["layout"].contains("rubberband"));
+    EXPECT_FALSE(ProjectData(off.toJson()).layout.rubberband);
+}
+
 TEST_F(ProjectValidationTest, ReportsUnknownLyricAlign) {
     // Given
     project.layout.align = "right";

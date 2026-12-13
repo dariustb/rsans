@@ -285,6 +285,24 @@
         {@render optionalColor(field, project.layout, "textColor", DEFAULT_TEXT_COLOR)}
       {/snippet}
     </Field>
+    <div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-x-3 py-1">
+      <span class="text-dim">Ending</span>
+      <label class="flex items-center gap-1.5" title="When the lyrics scroll, they snap back to the start at the end, so the video loops seamlessly">
+        <input
+          type="checkbox"
+          class="accent-accent"
+          checked={project.layout.rubberband ?? true}
+          onchange={(event) => {
+            if (event.currentTarget.checked) {
+              delete project.layout.rubberband; // Left out for on, as in projects that never chose
+            } else {
+              project.layout.rubberband = false;
+            }
+          }}
+        />
+        Rubberband back to the start
+      </label>
+    </div>
   </section>
 
   <section class={SECTION}>

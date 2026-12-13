@@ -119,6 +119,45 @@ TEST(ProjectFormTest, ApplyWritesEditedTextToProject) {
     EXPECT_TRUE(form.errorsFor("header.title").empty());
 }
 
+TEST(ProjectFormTest, RubberbandIsOnUnlessTurnedOff) {
+    // Given
+    ProjectForm form(defaultProject());
+    EXPECT_EQ(fieldFor(form, "layout.rubberband").text, TOGGLE_ON);
+    EXPECT_TRUE(form.project().layout.rubberband);
+
+    // When
+    form.setFieldText("layout.rubberband", TOGGLE_OFF);
+
+    // Then
+    EXPECT_FALSE(form.project().layout.rubberband);
+    EXPECT_TRUE(form.errorsFor("layout.rubberband").empty());
+}
+
+TEST(ProjectFormTest, RubberbandRejectsAnythingButOnOrOff) {
+    // Given
+    ProjectForm form(defaultProject());
+
+    // When
+    form.setFieldText("layout.rubberband", "maybe");
+
+    // Then
+    EXPECT_EQ(form.errorsFor("layout.rubberband"), std::vector<std::string>{"must be on or off"});
+}
+
+TEST(ProjectFormTest, ResetShowsLoadedProjectsRubberband) {
+    // Given
+    ProjectForm form(defaultProject());
+    ProjectData loaded = defaultProject();
+    loaded.layout.rubberband = false;
+
+    // When
+    form.reset(loaded);
+
+    // Then
+    EXPECT_EQ(fieldFor(form, "layout.rubberband").text, TOGGLE_OFF);
+    EXPECT_FALSE(form.project().layout.rubberband);
+}
+
 TEST(ProjectFormTest, ErrorsForShowsValidationErrorGivenBlankRequiredField) {
     ProjectForm form(defaultProject());
     EXPECT_EQ(form.errorsFor("header.title"), std::vector<std::string>{"is required"});
@@ -573,6 +612,28 @@ TEST(FontPickerTest, PickerShowsMatchCountAndHighlightedFile) {
     EXPECT_TRUE(contains(screen, "Header font")) << screen;
     EXPECT_TRUE(contains(screen, "2 of 3 fonts")) << screen;
     EXPECT_TRUE(contains(screen, "/fonts/DejaVuSans.ttf")) << screen;
+}
+
+TEST(RsansAppTest, ProjectTabShowsRubberbandCheckboxFollowingTheProject) {
+    // Given
+    ManualPost ui;
+    RsansApp app("ffmpeg", ui.post(), [] {});
+    app.newProject();
+    const std::string label = "Snap scrolled lyrics back to the start";
+    const auto rowOf = [&](const std::string& screen) {
+        const std::size_t at = screen.find(label);
+        return at == std::string::npos ? std::string() : screen.substr(screen.rfind('\n', at) + 1, at - screen.rfind('\n', at) - 1);
+    };
+    const std::string on = rowOf(renderToString(app.component()));
+    ASSERT_FALSE(on.empty());
+    EXPECT_TRUE(contains(on, "Rubberband"));
+
+    // When: turned off in the project
+    app.form().setFieldText("layout.rubberband", TOGGLE_OFF);
+    const std::string off = rowOf(renderToString(app.component()));
+
+    // Then: the checkbox shows it
+    EXPECT_NE(on, off);
 }
 
 TEST(FontPickerTest, ProjectTabShowsChosenFontNameNotFile) {

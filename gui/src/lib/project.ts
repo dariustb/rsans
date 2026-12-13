@@ -40,7 +40,17 @@ export interface ProjectFile {
   video: { width: number; height: number; background: string };
   // align: how the lines of lyrics sit across the video. Left out for left.
   // textColor: the lyrics' color, #RRGGBB. Left out for DEFAULT_TEXT_COLOR.
-  layout: { fontName: string; fontPath: string; fontSize: number; lineHeight: number; align?: LyricAlign; textColor?: string };
+  // rubberband: whether lyrics that scroll rubberband back to the start at the
+  // end of the video, so it loops seamlessly. Left out for on.
+  layout: {
+    fontName: string;
+    fontPath: string;
+    fontSize: number;
+    lineHeight: number;
+    align?: LyricAlign;
+    textColor?: string;
+    rubberband?: boolean;
+  };
   model: { path: string };
   cmudict: string | null;
   colorSwatch: string[];

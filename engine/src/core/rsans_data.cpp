@@ -166,6 +166,9 @@ ProjectData::ProjectData(const std::string& jsonContent) {
         if (layoutJson.contains("textColor") && !layoutJson.at("textColor").is_null()) {
             layout.textColor = layoutJson.at("textColor").get<std::string>();
         }
+        if (layoutJson.contains("rubberband") && !layoutJson.at("rubberband").is_null()) {
+            layout.rubberband = layoutJson.at("rubberband").get<bool>();
+        }
 
         model.base = j.at("model").at("path").get<std::string>();
 
@@ -247,6 +250,9 @@ std::string ProjectData::toJson() const {
     }
     if (!layout.textColor.empty()) {
         j["layout"]["textColor"] = layout.textColor;
+    }
+    if (!layout.rubberband) {
+        j["layout"]["rubberband"] = false;  // Optional: on when it's left out
     }
 
     j["model"]["path"] = model.base;
