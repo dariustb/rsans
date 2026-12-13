@@ -12,6 +12,33 @@
   // Shown in empty boxes as examples of what goes there
   const sample = sampleProject();
 
+  // The title and artist shown as examples: a song picked at random for each
+  // project opened
+  const EXAMPLE_SONGS = [
+    { artist: "Al Green", title: "Let's Stay Together" },
+    { artist: "Bobby Caldwell", title: "What You Won't Do for Love" },
+    { artist: "Earth, Wind & Fire", title: "September" },
+    { artist: "Kool & The Gang", title: "Get Down On It" },
+    { artist: "Luther Vandross", title: "Never Too Much" },
+    { artist: "Marvin Gaye", title: "I Want You" },
+    { artist: "Michael Jackson", title: "Billie Jean" },
+    { artist: "Prince", title: "I Wanna Be Your Lover" },
+    { artist: "Stevie Wonder", title: "Superstition" },
+    { artist: "Tevin Campbell", title: "Can We Talk" },
+  ];
+  const exampleSong = $derived.by(() => {
+    void ws.project; // Picked again only when another project is opened
+    return EXAMPLE_SONGS[Math.floor(Math.random() * EXAMPLE_SONGS.length)];
+  });
+  // Its files, named after it: "Let's Stay Together" is samples/lets-stay-together.flac
+  const exampleFile = $derived(
+    `samples/${exampleSong.title
+      .toLowerCase()
+      .replace(/'/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")}`,
+  );
+
   // The models offered: whisper.cpp's main ones, or all with "Show all", and
   // always the project's own
   let showAllModels = $state(false);
@@ -89,12 +116,12 @@
     <h2 class={HEADING}>Song</h2>
     <Field label="Title" field="header.title">
       {#snippet children({ id, invalid, describedBy })}
-        <input {id} class="input" placeholder={sample.header.title} bind:value={project.header.title} aria-invalid={invalid} aria-describedby={describedBy} />
+        <input {id} class="input" placeholder={exampleSong.title} bind:value={project.header.title} aria-invalid={invalid} aria-describedby={describedBy} />
       {/snippet}
     </Field>
     <Field label="Artist" field="header.artist">
       {#snippet children({ id, invalid, describedBy })}
-        <input {id} class="input" placeholder={sample.header.artist} bind:value={project.header.artist} aria-invalid={invalid} aria-describedby={describedBy} />
+        <input {id} class="input" placeholder={exampleSong.artist} bind:value={project.header.artist} aria-invalid={invalid} aria-describedby={describedBy} />
       {/snippet}
     </Field>
     <Field
@@ -103,12 +130,12 @@
       hint={project.audio.length ? `${project.audio.length.toFixed(1)} seconds` : "WAV, FLAC, OGG, Opus, MP3 or AIFF"}
     >
       {#snippet children({ id, invalid, describedBy })}
-        <PathInput {id} {invalid} {describedBy} placeholder={sample.audio.path} title="Choose the audio file" filter={AUDIO} bind:value={project.audio.path} />
+        <PathInput {id} {invalid} {describedBy} placeholder="{exampleFile}.flac" title="Choose the audio file" filter={AUDIO} bind:value={project.audio.path} />
       {/snippet}
     </Field>
     <Field label="Cover image" field="header.media" hint="PNG, JPEG, BMP, GIF or TGA">
       {#snippet children({ id, invalid, describedBy })}
-        <PathInput {id} {invalid} {describedBy} placeholder={sample.header.media} title="Choose a cover image" filter={IMAGE} bind:value={project.header.media} />
+        <PathInput {id} {invalid} {describedBy} placeholder="{exampleFile}-cover.png" title="Choose a cover image" filter={IMAGE} bind:value={project.header.media} />
       {/snippet}
     </Field>
     <FontPicker bind:font={project.header} field="header" label="Header" />
