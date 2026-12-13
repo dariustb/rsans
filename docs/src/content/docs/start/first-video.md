@@ -9,7 +9,7 @@ This walks through one song with the desktop app. The steps are along the top of
 
 **File > New Project** (`Ctrl+N`), then fill in the Project step:
 
-- **Song**: the title, the artist, the audio file and the cover image, and the header's font, sizes and colors.
+- **Song**: the title, the artist, the audio file and the cover image, and the header's font, sizes and colors. Choosing the audio file first fills in the title, artist and cover from its tags, if it has them; the cover is saved beside the audio as `<song>-cover.jpg` (or `.png`). Anything you've already filled in is kept.
 - **Transcription**: the Whisper model. New projects start with `base.en`, a good start; if it isn't installed yet, press **Download**. A larger model is slower but hears more words correctly.
 - **Video**: its width and height (1080 × 1920 to start) and background: a color, or **RSANS-style**, the app's own dark glow with grain (in a project file, `"background": "mesh"`). Choosing RSANS-style turns the lyrics white; change them after if you like.
 - **Lyrics**: the font, its size and line height, whether lines are left-aligned or centered, their color, and whether lyrics that scroll rubberband back to the start at the end of the video, so it loops seamlessly.

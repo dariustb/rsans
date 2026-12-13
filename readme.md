@@ -35,6 +35,7 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
 - Projects saved and loaded as `.rsans` files, with unsaved-changes prompts
 - File-driven CLI workflow using the same project files, for scripting
 - Desktop app:
+  - The title, artist and cover filled in from the audio file's tags
   - A live preview of the video that follows the song, where the cover's border, the cover and the header's width are set by dragging
   - Editing of the words: correcting, adding and deleting them, moving them between lines, and setting rhyme groups by hand
   - Syncing words by hand from the playhead, with pinned anchors, and nudging their starts and ends

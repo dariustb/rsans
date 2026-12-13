@@ -3,6 +3,7 @@ mod fonts;
 mod models;
 mod project;
 mod settings;
+mod tags;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -144,6 +145,15 @@ fn read_audio(path: String) -> Result<Response, String> {
     std::fs::read(&path).map(Response::new).map_err(|error| error.to_string())
 }
 
+/// The title, artist and (with `with_cover`) cover in the audio file's tags.
+#[tauri::command(async)]
+fn audio_tags(path: String, with_cover: bool) -> Result<tags::SongTags, String> {
+    if !has_extension(&path, &AUDIO_TYPES) {
+        return Err("Not an audio file type the engine reads".to_owned());
+    }
+    tags::read(&path, with_cover)
+}
+
 /// The splash window stays up at least this long, so a quick start doesn't
 /// flash it on and off.
 const SPLASH_MIN: Duration = Duration::from_millis(600);
@@ -224,6 +234,7 @@ pub fn run() {
             read_cover,
             read_font,
             read_audio,
+            audio_tags,
             open_video,
             engine::engine_run,
             engine::engine_control,

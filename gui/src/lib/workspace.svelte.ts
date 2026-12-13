@@ -113,6 +113,15 @@ type DownloadEvent =
 
 type SettingName = "ffmpegPath" | "whisperDir" | "cmudictPath";
 const SETTING_SAVE_DELAY_MS = 500;
+// How long a typed audio path is left before its tags are read
+const AUDIO_TAGS_DELAY_MS = 400;
+
+// The song details in an audio file's tags (src-tauri/src/tags.rs)
+interface SongTags {
+  title: string | null;
+  artist: string | null;
+  cover: string | null; // The embedded cover, saved beside the audio
+}
 
 // Moving a word to another line. Lines are runs of words in time order, as the
 // engine reads them, so the words between it and the line break go with it.
@@ -260,6 +269,7 @@ class Workspace {
   confirm = $state<ConfirmRequest | null>(null);
   notice = $state("");
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  private audioTagsTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly engineConnected = engine.connected;
 
@@ -1349,6 +1359,23 @@ class Workspace {
           untrack(() => this.saveSettingSoon("cmudictPath", cmudict));
         }
       });
+      // Choosing an audio file fills the title, artist and cover from its tags.
+      // Opening a project doesn't count as choosing its audio.
+      let seenAudio: { project: ProjectFile | null; path: string } = { project: null, path: "" };
+      $effect(() => {
+        const project = this.project;
+        const path = project?.audio.path.trim() ?? "";
+        const chosen = project !== null && project === seenAudio.project && path !== seenAudio.path;
+        seenAudio = { project, path };
+        untrack(() => {
+          if (this.audioTagsTimer) {
+            clearTimeout(this.audioTagsTimer);
+          }
+          if (chosen && path) {
+            this.audioTagsTimer = setTimeout(() => void this.fillFromAudioTags(project, path), AUDIO_TAGS_DELAY_MS);
+          }
+        });
+      });
       // A different audio file, or project, stops the song and loads the new one when next played
       $effect(() => {
         void this.project?.audio.path;
@@ -1359,6 +1386,41 @@ class Workspace {
         });
       });
     });
+  }
+
+  // Fills the song details still empty from the audio file's tags. Ones
+  // already filled in are kept. The cover is saved beside the audio.
+  private async fillFromAudioTags(project: ProjectFile, path: string) {
+    if (!isTauri()) {
+      return;
+    }
+    const empty = (value: string) => value.trim() === "";
+    const header = project.header;
+    if (!empty(header.title) && !empty(header.artist) && !empty(header.media)) {
+      return;
+    }
+    const tags = await invoke<SongTags>("audio_tags", { path, withCover: empty(header.media) }).catch(() => null);
+    // Still the same project and audio file
+    if (!tags || this.project !== project || project.audio.path.trim() !== path) {
+      return;
+    }
+    const filled: string[] = [];
+    if (tags.title && empty(header.title)) {
+      header.title = tags.title;
+      filled.push("title");
+    }
+    if (tags.artist && empty(header.artist)) {
+      header.artist = tags.artist;
+      filled.push("artist");
+    }
+    if (tags.cover && empty(header.media)) {
+      header.media = tags.cover;
+      filled.push("cover");
+    }
+    if (filled.length > 0) {
+      const list = filled.length === 1 ? filled[0] : `${filled.slice(0, -1).join(", ")} and ${filled[filled.length - 1]}`;
+      this.notify(`Filled in the ${list} from the audio file's tags.`);
+    }
   }
 
   // Words highlighted right now: only while the song plays or is paused
