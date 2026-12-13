@@ -24,6 +24,7 @@
 
 <Dialog title="About RSANS" onclose={() => (ws.dialog = null)}>
   <div class="flex flex-col items-center py-3 text-center">
+    <img src="/favicon.png" alt="" class="mb-2 size-16" />
     <p class="text-[2rem] font-bold leading-none tracking-[0.12em]">RSANS</p>
     {#await version then value}
       {#if value}<p class="tabular mt-2 text-dim">Version {value}</p>{/if}
