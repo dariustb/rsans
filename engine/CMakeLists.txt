@@ -1,5 +1,17 @@
 cmake_minimum_required(VERSION 3.28)
-project(rsans VERSION 1.0 LANGUAGES CXX)
+
+# The version is kept in one place, gui/package.json, for the whole repository.
+# RSANS_VERSION is it in full (e.g. 0.1.0-beta.1); project() takes only its
+# numbers, so PROJECT_VERSION leaves out any pre-release part.
+set(RSANS_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../gui/package.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${RSANS_VERSION_FILE}")
+file(READ "${RSANS_VERSION_FILE}" RSANS_PACKAGE_JSON)
+string(JSON RSANS_VERSION GET "${RSANS_PACKAGE_JSON}" version)
+if(NOT RSANS_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
+  message(FATAL_ERROR "gui/package.json has no valid version: '${RSANS_VERSION}'")
+endif()
+project(rsans VERSION ${CMAKE_MATCH_1} LANGUAGES CXX)
+message(STATUS "RSANS version ${RSANS_VERSION}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

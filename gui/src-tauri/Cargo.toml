@@ -1,6 +1,5 @@
 [package]
 name = "rsans-gui"
-version = "0.1.0"
 description = "Desktop app for the RSANS lyric video engine"
 authors = ["Darius Brown"]
 edition = "2024"

@@ -15,10 +15,11 @@ use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 /// Where the engine's build puts the pronouncing dictionary, from the repository root.
 const CMUDICT: &str = "engine/cmudict/cmudict.dict";
 
-/// The app's version. Lets the frontend confirm it can reach the Rust backend.
+/// The app's version, from gui/package.json (through tauri.conf.json). Lets the
+/// frontend confirm it can reach the Rust backend.
 #[tauri::command]
-fn app_version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 /// The nearest dictionary in `start` or any folder above it.
