@@ -2,7 +2,7 @@
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import { fonts, previewFamily } from "#lib/fonts.svelte.ts";
   import { ws } from "#lib/workspace.svelte.ts";
-  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, groupColor, isComma, piecesOf, type Token, type WordPiece } from "#lib/project.ts";
+  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, groupColor, shownPiecesOf, type Token, type WordPiece } from "#lib/project.ts";
   import { LEFT_MARGIN } from "#lib/line-fit.ts";
   import { planScroll, scrollOffsetAt } from "#lib/scroll.ts";
 
@@ -266,8 +266,8 @@
 
   // In the video, a word's color comes on when it's sung and stays on. A word
   // in parts has each part's come on at its own time.
-  function highlight(token: Token, piece: WordPiece): string | undefined {
-    if (piece.group === null || isComma(token) || ws.playheadMs < piece.startMs || !ws.project) {
+  function highlight(piece: WordPiece): string | undefined {
+    if (piece.group === null || ws.playheadMs < piece.startMs || !ws.project) {
       return undefined;
     }
     return groupColor(ws.project.colorSwatch, piece.group);
@@ -349,7 +349,7 @@
                 style:line-height="{lineHeight}px"
               >
                 {#each lines as line, lineIndex (lineIndex)}
-                  <div>{#each line as token, i (token.id)}{#if i > 0}{" "}{/if}<span>{#each piecesOf(token) as piece, p (p)}<span style:background={highlight(token, piece)}>{piece.text}</span>{/each}</span>{/each}</div>
+                  <div>{#each line as token, i (token.id)}{#if i > 0}{" "}{/if}<span>{#each shownPiecesOf(token) as piece, p (p)}<span style:background={highlight(piece)}>{piece.text}</span>{/each}</span>{/each}</div>
                 {/each}
               </div>
             </div>

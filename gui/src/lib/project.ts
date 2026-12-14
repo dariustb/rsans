@@ -313,6 +313,46 @@ export function piecesOf(token: Token): WordPiece[] {
   return token.parts!.map((part) => ({ text: partText(token, part), group: part.rhymeIndex, startMs: partStartMs(token, part) }));
 }
 
+const ALPHANUMERIC = /[\p{L}\p{N}]/u;
+
+// How a word is shown highlighted in the GUI: its pieces, with any quotes,
+// commas and other punctuation at its start and end split off and left plain,
+// so only its letters and digits are highlighted. Punctuation inside the word
+// ("don't") stays. A word with no letters or digits, like a comma, isn't
+// highlighted at all.
+export function shownPiecesOf(token: Token): WordPiece[] {
+  const chars = charsOf(token.text);
+  const first = chars.findIndex((char) => ALPHANUMERIC.test(char));
+  const last = chars.findLastIndex((char) => ALPHANUMERIC.test(char));
+  const shown: WordPiece[] = [];
+  let from = 0;
+  for (const piece of piecesOf(token)) {
+    const to = from + charsOf(piece.text).length;
+    // Its letters within [first, last], or none when the word has none
+    const start = first < 0 ? to : Math.min(Math.max(from, first), to);
+    const end = first < 0 ? to : Math.max(Math.min(to, last + 1), start);
+    const spans: [number, number, number | null][] = [
+      [from, start, null],
+      [start, end, piece.group],
+      [end, to, null],
+    ];
+    for (const [a, b, group] of spans) {
+      if (b <= a) {
+        continue;
+      }
+      const text = chars.slice(a, b).join("");
+      const previous = shown.at(-1);
+      if (previous && previous.group === group && previous.startMs === piece.startMs) {
+        previous.text += text;
+      } else {
+        shown.push({ text, group, startMs: piece.startMs });
+      }
+    }
+    from = to;
+  }
+  return shown.length > 0 ? shown : [{ text: token.text, group: null, startMs: token.startMs }];
+}
+
 // A rhyme group's color. Groups wrap around the swatch, as they do in the video.
 export function groupColor(swatch: string[], group: number): string {
   return swatch.length > 0 ? swatch[group % swatch.length] : "#888888";

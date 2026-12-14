@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ws } from "#lib/workspace.svelte.ts";
-  import { formatTime, groupColor, hasParts, isComma, piecesOf, textOn, type Token } from "#lib/project.ts";
+  import { formatTime, groupColor, shownPiecesOf, textOn, type Token } from "#lib/project.ts";
   import type { Snippet } from "svelte";
 
   // "lyrics" shows each word's rhyme color as an underline, for reading;
@@ -123,7 +123,8 @@
           {#each words as { token, index } (token.id)}
             {@const selected = ws.selectedWord === index}
             {@const sung = ws.isBeingSung(token)}
-            {@const color = token.rhymeIndex !== null && !hasParts(token) && !isComma(token) && ws.project ? groupColor(ws.project.colorSwatch, token.rhymeIndex) : null}
+            {@const pieces = shownPiecesOf(token)}
+            {@const color = pieces.length === 1 && pieces[0].group !== null && ws.project ? groupColor(ws.project.colorSwatch, pieces[0].group) : null}
             <button
               data-word={index}
               style:scroll-margin-top="{barHeight + 8}px"
@@ -137,9 +138,9 @@
               style:box-shadow={mode === "lyrics" && color ? `inset 0 -2px 0 ${color}` : undefined}
               onclick={() => moveTo(index)}
             >
-              {#if hasParts(token) && ws.project}
-                <!-- A word in parts: each part in its group's color, with nothing between them -->
-                {#each piecesOf(token) as piece, p (p)}{@const pieceColor = piece.group !== null ? groupColor(ws.project.colorSwatch, piece.group) : null}<span
+              {#if pieces.length > 1 && ws.project}
+                <!-- A word in parts, or with punctuation around it: each piece in its group's color, with nothing between them -->
+                {#each pieces as piece, p (p)}{@const pieceColor = piece.group !== null ? groupColor(ws.project.colorSwatch, piece.group) : null}<span
                     class="rounded-[2px]"
                     style:background={mode === "rhymes" && pieceColor && !sung ? pieceColor : undefined}
                     style:color={mode === "rhymes" && pieceColor && !sung ? textOn(pieceColor) : undefined}
