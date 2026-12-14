@@ -507,8 +507,17 @@ void Ass::buildHighlights(std::ostringstream& ss) {
         const std::string& lineText = d_lineInfo_p->lines.at(line);
         const size_t tokenCharPos = d_lineInfo_p->tokenCharPositions.at(idx);
 
-        // A piece of the word, from byte `from` for `length` bytes, highlighted from `startMs`
-        const auto highlight = [&](int rhymeIndex, std::size_t from, std::size_t length, int startMs) {
+        // Only its letters and digits are highlighted, not punctuation at its ends
+        const TextSpan letters = wordLetters(token.text);
+
+        // A piece of the word, from byte `pieceFrom` for `pieceLength` bytes, highlighted from `startMs`
+        const auto highlight = [&](int rhymeIndex, std::size_t pieceFrom, std::size_t pieceLength, int startMs) {
+            const std::size_t from = std::max(pieceFrom, letters.from);
+            const std::size_t to = std::min(pieceFrom + pieceLength, letters.to);
+            if (from >= to) {
+                return;
+            }
+            const std::size_t length = to - from;
             const int colorIndex = rhymeIndex % static_cast<int>(d_data.colorSwatch.size());
             const std::string textBefore = lineText.substr(0, tokenCharPos) + token.text.substr(0, from);
             const double x = lineLeftX(lineText) + getStringWidth(textBefore);

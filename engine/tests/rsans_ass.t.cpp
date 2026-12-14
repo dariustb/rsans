@@ -1268,6 +1268,48 @@ TEST(AssTest, AssConstructorHighlightsRhymePartsAtTheirOwnTimesAndPlaces) {
     EXPECT_GT(posXOf(text, "LyricHighlight_0"), posXOf(text, "LyricText"));
 }
 
+TEST(AssTest, AssConstructorLeavesPunctuationAtAWordsEndsUnhighlighted) {
+    // Given: a word in quotes and with a comma, in group 0
+    const Token word(1, "\"Hello,\"", 0, 1000, 0, 0);
+    const ProjectData data = createTestProjectData({word}, {"#FF0000"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: only its letters are highlighted, one character in from the line's start
+    const std::size_t at = text.find(",LyricHighlight_0,");
+    ASSERT_NE(at, std::string::npos);
+    const std::string dialogue = text.substr(at, text.find('\n', at) - at + 1);
+    EXPECT_NE(dialogue.find("}Hello\n"), std::string::npos) << dialogue;
+    EXPECT_GT(posXOf(text, "LyricHighlight_0"), posXOf(text, "LyricText"));
+}
+
+TEST(AssTest, AssConstructorDoesNotHighlightAWordWithNoLetters) {
+    // Given: a comma in group 0
+    const Token word(1, "Hi", 0, 500, 0, std::nullopt);
+    const Token comma(2, ",", 500, 1000, 0, 0);
+    const ProjectData data = createTestProjectData({word, comma}, {"#FF0000"});
+
+    // When/Then: nothing is highlighted
+    EXPECT_EQ(Ass(data).text().find(",LyricHighlight_0,"), std::string::npos);
+}
+
+TEST(AssTest, AssConstructorTrimsPunctuationFromRhymePartsAtTheWordsEnds) {
+    // Given: "stition." in group 0
+    Token word(1, "Superstition.", 1000, 2200, 0, std::nullopt);
+    word.parts = {{0, 5, std::nullopt, 0}, {5, 13, 0, 500}};
+    const ProjectData data = createTestProjectData({word}, {"#FF0000"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: the part is highlighted without the period
+    const std::size_t at = text.find(",LyricHighlight_0,");
+    ASSERT_NE(at, std::string::npos);
+    const std::string dialogue = text.substr(at, text.find('\n', at) - at + 1);
+    EXPECT_NE(dialogue.find("}stition\n"), std::string::npos) << dialogue;
+}
+
 TEST(AssTest, AssConstructorHighlightsSeveralRhymesInOneWord) {
     // Given: two parts of one word in different groups, the second offset
     // past the word's end (it comes on at the end)

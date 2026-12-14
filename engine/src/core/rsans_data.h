@@ -25,6 +25,17 @@ std::size_t utf8Length(const std::string& text);
 // gives the string's size.
 std::size_t utf8Offset(const std::string& text, std::size_t chars);
 
+// Where a word's letters and digits are, in bytes: from its first one up to
+// (not including) the end of its last one, leaving out quotes, commas and
+// other punctuation at its start and end. Punctuation between them ("don't")
+// is inside. from == to for a word with none, like a comma. Only this span of
+// a word is highlighted; the GUI's shownPiecesOf follows the same rule.
+struct TextSpan {
+    std::size_t from = 0;
+    std::size_t to = 0;
+};
+TextSpan wordLetters(const std::string& text);
+
 struct Token {
     int id;
     std::string text;

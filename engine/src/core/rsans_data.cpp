@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <iterator>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -85,6 +86,63 @@ std::size_t utf8Offset(const std::string& text, std::size_t chars) {
         }
     }
     return text.size();
+}
+
+namespace {
+
+// The code point a UTF-8 character starting at `at` stands for, and its length
+// in bytes. A broken sequence counts as one character that's part of the word.
+std::pair<char32_t, std::size_t> decodeUtf8(const std::string& text, std::size_t at) {
+    const auto byte = [&](std::size_t i) { return static_cast<unsigned char>(text[i]); };
+    const unsigned char lead = byte(at);
+    const std::size_t length = lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 1;
+    if (length == 1 || at + length > text.size()) {
+        return {lead < 0x80 ? lead : 0xFFFD, 1};
+    }
+    char32_t value = lead & (0x7F >> length);
+    for (std::size_t i = 1; i < length; ++i) {
+        value = (value << 6) | (byte(at + i) & 0x3F);
+    }
+    return {value, length};
+}
+
+// Punctuation, spaces and symbols trimmed from a word's ends. Anything else,
+// accented letters, other scripts and emoji included, is part of the word.
+// Kept the same as TRIMMED in the GUI's project.ts.
+bool isTrimmed(char32_t c) {
+    if (c < 0x80) {
+        return !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'));
+    }
+    struct Range { char32_t from; char32_t to; };
+    static constexpr Range TRIMMED[] = {
+        {0x00A0, 0x00A9}, {0x00AB, 0x00B1}, {0x00B4, 0x00B4}, {0x00B6, 0x00B8}, {0x00BB, 0x00BB}, {0x00BF, 0x00BF},
+        {0x00D7, 0x00D7}, {0x00F7, 0x00F7},  // Latin-1: ¡ « » ¿ ° × ÷, not ª º ² ³ ¹ µ ¼ ½ ¾
+        {0x2000, 0x206F},                    // General Punctuation: – — ‘ ’ “ ” … ‽
+        {0x2E00, 0x2E7F},                    // Supplemental Punctuation
+        {0x3000, 0x3004}, {0x3008, 0x3020}, {0x3030, 0x3030}, {0x303D, 0x303D},  // CJK: 、 。 「 」
+        {0xFF01, 0xFF0F}, {0xFF1A, 0xFF20}, {0xFF3B, 0xFF40}, {0xFF5B, 0xFF65},  // Fullwidth: ！ ， ？
+    };
+    return std::any_of(std::begin(TRIMMED), std::end(TRIMMED),
+                       [c](const Range& range) { return c >= range.from && c <= range.to; });
+}
+
+}
+
+TextSpan wordLetters(const std::string& text) {
+    TextSpan span{text.size(), text.size()};
+    bool found = false;
+    for (std::size_t at = 0; at < text.size();) {
+        const auto [c, length] = decodeUtf8(text, at);
+        if (!isTrimmed(c)) {
+            if (!found) {
+                span.from = at;
+                found = true;
+            }
+            span.to = at + length;
+        }
+        at += length;
+    }
+    return span;
 }
 
 Token::Token(int id, const std::string& text,int startMs, int endMs, int lineIndex, const std::optional<int>& rhymeIndex)

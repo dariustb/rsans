@@ -313,7 +313,26 @@ export function piecesOf(token: Token): WordPiece[] {
   return token.parts!.map((part) => ({ text: partText(token, part), group: part.rhymeIndex, startMs: partStartMs(token, part) }));
 }
 
-const ALPHANUMERIC = /[\p{L}\p{N}]/u;
+// Punctuation, spaces and symbols trimmed from a word's ends, as code point
+// ranges. Anything else, accented letters, other scripts and emoji included, is
+// part of the word. Kept the same as TRIMMED in the engine's rsans_data.cpp, so
+// the preview highlights what the video does.
+const TRIMMED: [number, number][] = [
+  [0x00a0, 0x00a9], [0x00ab, 0x00b1], [0x00b4, 0x00b4], [0x00b6, 0x00b8], [0x00bb, 0x00bb], [0x00bf, 0x00bf],
+  [0x00d7, 0x00d7], [0x00f7, 0x00f7], // Latin-1: ¡ « » ¿ ° × ÷, not ª º ² ³ ¹ µ ¼ ½ ¾
+  [0x2000, 0x206f], // General Punctuation: – — ‘ ’ “ ” … ‽
+  [0x2e00, 0x2e7f], // Supplemental Punctuation
+  [0x3000, 0x3004], [0x3008, 0x3020], [0x3030, 0x3030], [0x303d, 0x303d], // CJK: 、 。 「 」
+  [0xff01, 0xff0f], [0xff1a, 0xff20], [0xff3b, 0xff40], [0xff5b, 0xff65], // Fullwidth: ！ ， ？
+];
+
+function isTrimmed(char: string): boolean {
+  const c = char.codePointAt(0) ?? 0;
+  if (c < 0x80) {
+    return !/[0-9A-Za-z]/.test(char);
+  }
+  return TRIMMED.some(([from, to]) => c >= from && c <= to);
+}
 
 // How a word is shown highlighted in the GUI: its pieces, with any quotes,
 // commas and other punctuation at its start and end split off and left plain,
@@ -322,8 +341,8 @@ const ALPHANUMERIC = /[\p{L}\p{N}]/u;
 // highlighted at all.
 export function shownPiecesOf(token: Token): WordPiece[] {
   const chars = charsOf(token.text);
-  const first = chars.findIndex((char) => ALPHANUMERIC.test(char));
-  const last = chars.findLastIndex((char) => ALPHANUMERIC.test(char));
+  const first = chars.findIndex((char) => !isTrimmed(char));
+  const last = chars.findLastIndex((char) => !isTrimmed(char));
   const shown: WordPiece[] = [];
   let from = 0;
   for (const piece of piecesOf(token)) {

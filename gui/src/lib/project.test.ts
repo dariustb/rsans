@@ -73,6 +73,16 @@ describe("shownPiecesOf", () => {
       ["Qué", 2],
       ["?", null],
     ]);
+    expect(shown(word("“Love…”"))).toEqual([
+      ["“", null],
+      ["Love", 2],
+      ["…”", null],
+    ]);
+    expect(shown(word("「愛」。"))).toEqual([
+      ["「", null],
+      ["愛", 2],
+      ["」。", null],
+    ]);
     expect(shown(word("'99"))).toEqual([
       ["'", null],
       ["99", 2],

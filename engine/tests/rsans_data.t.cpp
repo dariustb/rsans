@@ -1863,3 +1863,26 @@ TEST(ProjectValidationPartsTest, RejectsGapsOverlapsAndPartsPastTheEnd) {
     EXPECT_FALSE(tokenErrors(partedWord({{0, 12, 0, -1}})).empty());                             // Negative offset
     EXPECT_FALSE(tokenErrors(partedWord({{0, 12, -1, 0}})).empty());                             // Negative group
 }
+
+TEST(WordLettersTest, LeavesOutPunctuationAtTheEnds) {
+    // Given/When/Then: the span is the letters and digits, in bytes
+    const auto span = [](const std::string& text) {
+        const TextSpan letters = wordLetters(text);
+        return text.substr(letters.from, letters.to - letters.from);
+    };
+    EXPECT_EQ(span("hello"), "hello");
+    EXPECT_EQ(span("\"Hello,\""), "Hello");
+    EXPECT_EQ(span("(yeah)!"), "yeah");
+    EXPECT_EQ(span("don't."), "don't");
+    EXPECT_EQ(span("'99"), "99");
+    EXPECT_EQ(span("\u00BFQu\u00E9?"), "Qu\u00E9");                    // ¿Qué?
+    EXPECT_EQ(span("\u201CLove\u2026\u201D"), "Love");                 // “Love…”
+    EXPECT_EQ(span("\u300C\u611B\u300D\u3002"), "\u611B");           // 「愛」。
+}
+
+TEST(WordLettersTest, IsEmptyForAWordWithNoLettersOrDigits) {
+    for (const std::string text : {",", "\u2014", "...", ""}) {
+        const TextSpan letters = wordLetters(text);
+        EXPECT_EQ(letters.from, letters.to) << text;
+    }
+}
