@@ -17,6 +17,9 @@ Args parseArgs(int argc, char** argv) {
 
     CLI::App app{APP_DESCRIPTION};
 
+    // Prints e.g. "rsans-engine 0.1.0" on stdout and exits with 0
+    app.set_version_flag("--version", "rsans-engine " RSANS_VERSION, "Print the version and exit");
+
     app.add_option("--ffmpeg", opts.ffmpegPath, "Path to ffmpeg binary")
        ->capture_default_str();
     app.add_flag("--json", opts.json, "Report progress and results on stdout, one machine-readable event per line");

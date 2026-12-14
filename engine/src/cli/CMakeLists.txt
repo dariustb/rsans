@@ -5,6 +5,9 @@ add_library(rsans_cli
 )
 target_include_directories(rsans_cli PUBLIC ./)
 
+# For --version: the full version from gui/package.json (see engine/CMakeLists.txt)
+target_compile_definitions(rsans_cli PRIVATE RSANS_VERSION="${RSANS_VERSION}")
+
 include(FetchContent)
 
 # Fetch CLI11

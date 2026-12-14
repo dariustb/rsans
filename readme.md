@@ -102,6 +102,9 @@ rsans-engine --ffmpeg /opt/ffmpeg/bin/ffmpeg full -i project.rsans -o out.mp4
 
 # List what each step still needs, without running anything
 rsans-engine validate -i project.rsans
+
+# Print the version, e.g. "rsans-engine 0.1.0"
+rsans-engine --version
 ```
 
 Running `rsans-engine` with no subcommand prints the help.
@@ -217,6 +220,13 @@ Primary outputs:
 
 Intermediate artifacts:
 - Project files (`.rsans`, JSON) from `analyze` and `rhyme`, with the words, their timings, and rhyme group assignments
+
+## Versioning
+The version is set in one place, the `version` field of `gui/package.json`, and everything else reads it from there:
+- The desktop app and its installers (`gui/src-tauri/tauri.conf.json` points to it), shown in the app's About dialog
+- The engine's CMake build, as `RSANS_VERSION` (the full version) and `PROJECT_VERSION` (its numbers only, without a pre-release part like `-beta.1`). `rsans-engine --version` prints the full version
+
+To change it, run `npm version <version> --no-git-tag-version` in `gui/` (e.g. `npm version 0.1.0-beta.1 --no-git-tag-version`), or edit the field. The engine's next build picks it up on its own. The documentation site in `docs/` has its own version, which isn't the app's.
 
 ## Testing
 All tests are built as part of the normal build

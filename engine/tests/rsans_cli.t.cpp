@@ -571,6 +571,18 @@ TEST_F(CliTest, ValidateListsProblemsAsTextWithoutJsonFlag) {
     EXPECT_NE(text.find("analyze: ready"), std::string::npos) << text;
 }
 
+// --- Version
+
+TEST_F(CliTest, VersionFlagPrintsVersionAndSucceeds) {
+    // When
+    const std::string outputPath = (dir / "version.txt").string();
+    const std::string command = std::string("'") + RSANS_BINARY + "' --version > '" + outputPath + "'";
+    ASSERT_EQ(std::system(command.c_str()), 0);
+
+    // Then: the version from gui/package.json, in full
+    EXPECT_EQ(readFile(outputPath), std::string("rsans-engine ") + RSANS_VERSION + "\n");
+}
+
 // --- EventReporter
 
 TEST(EventReporterTest, WritesOneJsonObjectPerLine) {
