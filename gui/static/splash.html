@@ -31,6 +31,29 @@
         gap: 1.6rem;
         padding: 0 2.6rem;
         border: 1px solid #2d3036;
+        position: relative;
+        /* Keeps the accent below behind the text, without going behind the body */
+        isolation: isolate;
+      }
+
+      /* An accent along the bottom: the app's grain with its pink and blue glows
+         (--grain and --grain-layers in src/app.css), rising from the bottom edge
+         and fading out before the text. Plain HTML can't read the app's CSS, so
+         the grain and the glow colors are copied here. */
+      body::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 0 0;
+        height: 24%;
+        z-index: -1;
+        pointer-events: none;
+        background-image:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.2 0 0 0 -0.07'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E"),
+          radial-gradient(60% 130% at 12% 100%, rgb(236 102 170 / 0.34), transparent 70%),
+          radial-gradient(60% 130% at 88% 100%, rgb(84 132 255 / 0.38), transparent 70%);
+        background-size: 200px 200px, 100% 100%, 100% 100%;
+        -webkit-mask-image: linear-gradient(to top, #000 15%, transparent);
+        mask-image: linear-gradient(to top, #000 15%, transparent);
       }
 
       .brand {
