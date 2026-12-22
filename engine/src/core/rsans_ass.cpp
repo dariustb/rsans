@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <optional>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -500,47 +501,88 @@ void Ass::buildEvents(std::ostringstream& ss) {
 void Ass::buildHighlights(std::ostringstream& ss) {
     const int audioLengthMs = d_data.audio.length * 1000;
 
+    // A highlighted stretch of a line: bytes from..to of its text, in a rhyme group from startMs
+    struct Stretch {
+        int rhymeIndex;
+        std::size_t from;
+        std::size_t to;
+        int startMs;
+    };
+    const auto draw = [&](const Stretch& stretch, std::size_t line) {
+        const std::string& lineText = d_lineInfo_p->lines.at(line);
+        const int colorIndex = stretch.rhymeIndex % static_cast<int>(d_data.colorSwatch.size());
+        const double x = lineLeftX(lineText) + getStringWidth(lineText.substr(0, stretch.from));
+        addLyricEvents(ss, getGroupNameFromValue(colorIndex), Layer::LyricHighlight, stretch.startMs, audioLengthMs,
+                       lineText.substr(stretch.from, stretch.to - stretch.from), static_cast<int>(x), line);
+    };
+
+    // The last word with letters before this one, for joining rhymes: its line,
+    // where its letters end on it, and its last highlight
+    struct Previous {
+        std::size_t line;
+        std::size_t lettersTo;
+        std::optional<Stretch> last;
+    };
+    std::optional<Previous> previous;
+
     for (size_t idx = 0; idx < d_data.tokens.size(); ++idx) {
         const Token& token = d_data.tokens.at(idx);
         // Its position among the lines, which can differ from its line number
         const std::size_t line = d_lineInfo_p->tokenLines.at(idx);
-        const std::string& lineText = d_lineInfo_p->lines.at(line);
         const size_t tokenCharPos = d_lineInfo_p->tokenCharPositions.at(idx);
 
         // Only its letters and digits are highlighted, not punctuation at its ends
         const TextSpan letters = wordLetters(token.text);
+        if (letters.from >= letters.to) {
+            continue;  // Nothing to highlight, and rhymes join across it
+        }
 
-        // A piece of the word, from byte `pieceFrom` for `pieceLength` bytes, highlighted from `startMs`
+        // Its highlights, in order: a piece of the word, from byte `pieceFrom`
+        // for `pieceLength` bytes, highlighted from `startMs`
+        std::vector<Stretch> stretches;
         const auto highlight = [&](int rhymeIndex, std::size_t pieceFrom, std::size_t pieceLength, int startMs) {
             const std::size_t from = std::max(pieceFrom, letters.from);
             const std::size_t to = std::min(pieceFrom + pieceLength, letters.to);
-            if (from >= to) {
-                return;
+            if (from < to) {
+                stretches.push_back({rhymeIndex, tokenCharPos + from, tokenCharPos + to, startMs});
             }
-            const std::size_t length = to - from;
-            const int colorIndex = rhymeIndex % static_cast<int>(d_data.colorSwatch.size());
-            const std::string textBefore = lineText.substr(0, tokenCharPos) + token.text.substr(0, from);
-            const double x = lineLeftX(lineText) + getStringWidth(textBefore);
-            addLyricEvents(ss, getGroupNameFromValue(colorIndex), Layer::LyricHighlight, startMs, audioLengthMs,
-                           token.text.substr(from, length), static_cast<int>(x), line);
         };
 
         if (token.parts.empty()) {
             if (token.rhymeIndex.has_value()) {
                 highlight(token.rhymeIndex.value(), 0, token.text.size(), token.startMs);
             }
-            continue;
-        }
-        // Each part in a group comes on when it's sung, no later than the word's end
-        for (const RhymePart& part : token.parts) {
-            if (!part.rhymeIndex.has_value()) {
-                continue;
+        } else {
+            // Each part in a group comes on when it's sung, no later than the word's end
+            for (const RhymePart& part : token.parts) {
+                if (!part.rhymeIndex.has_value()) {
+                    continue;
+                }
+                const std::size_t from = utf8Offset(token.text, static_cast<std::size_t>(part.from));
+                const std::size_t to = utf8Offset(token.text, static_cast<std::size_t>(part.to));
+                const int startMs =
+                    token.startMs + std::clamp(part.offsetMs, 0, std::max(0, token.endMs - token.startMs));
+                highlight(part.rhymeIndex.value(), from, to - from, startMs);
             }
-            const std::size_t from = utf8Offset(token.text, static_cast<std::size_t>(part.from));
-            const std::size_t to = utf8Offset(token.text, static_cast<std::size_t>(part.to));
-            const int startMs = token.startMs + std::clamp(part.offsetMs, 0, std::max(0, token.endMs - token.startMs));
-            highlight(part.rhymeIndex.value(), from, to - from, startMs);
         }
+        for (const Stretch& stretch : stretches) {
+            draw(stretch, line);
+        }
+
+        // Joined to the word before on its line when the highlight it ends with
+        // and the one this starts with are in the same group: one highlight over
+        // both and what's between them, once both are on. It's drawn from
+        // letters to letters, so it never starts or ends with a space.
+        if (d_data.layout.joinRhymes && previous && previous->line == line && previous->last && !stretches.empty()) {
+            const Stretch& before = *previous->last;
+            const Stretch& first = stretches.front();
+            if (before.to == previous->lettersTo && first.from == tokenCharPos + letters.from &&
+                before.rhymeIndex == first.rhymeIndex) {
+                draw({first.rhymeIndex, before.from, first.to, std::max(before.startMs, first.startMs)}, line);
+            }
+        }
+        previous = Previous{line, tokenCharPos + letters.to,
+                            stretches.empty() ? std::nullopt : std::optional<Stretch>(stretches.back())};
     }
 }
 

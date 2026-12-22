@@ -53,6 +53,9 @@ export interface ProjectFile {
   // textColor: the lyrics' color, #RRGGBB. Left out for DEFAULT_TEXT_COLOR.
   // rubberband: whether lyrics that scroll rubberband back to the start at the
   // end of the video, so it loops seamlessly. Left out for on.
+  // joinRhymes: whether neighbouring words in the same rhyme group are joined
+  // into one highlight, over the space and any punctuation between them. Left
+  // out for off.
   layout: {
     fontName: string;
     fontPath: string;
@@ -61,6 +64,7 @@ export interface ProjectFile {
     align?: LyricAlign;
     textColor?: string;
     rubberband?: boolean;
+    joinRhymes?: boolean;
   };
   model: { path: string };
   cmudict: string | null;
@@ -408,6 +412,68 @@ export function shownPiecesOf(token: Token): WordPiece[] {
     from = to;
   }
   return shown.length > 0 ? shown : [{ text: token.text, group: null, startMs: token.startMs }];
+}
+
+// How a line of words is shown highlighted: each word's pieces, as
+// shownPiecesOf, and how the space before it is highlighted, if at all. With
+// joinRhymes, a word that ends highlighted in a group and the next word with
+// letters on the line, if it starts highlighted in that group, are joined: the
+// punctuation, spaces and letterless words (a comma) between them are
+// highlighted too, once both are on. As the engine's Ass::buildHighlights.
+export interface ShownWord {
+  pieces: WordPiece[];
+  gapBefore: { group: number; startMs: number } | null;
+}
+
+export function shownLineOf(tokens: Token[], joinRhymes: boolean): ShownWord[] {
+  const words: ShownWord[] = tokens.map((token) => ({ pieces: shownPiecesOf(token).map((piece) => ({ ...piece })), gapBefore: null }));
+  if (!joinRhymes) {
+    return words;
+  }
+  // The piece holding the word's first or last letter, if it has any
+  const pieceAt = (index: number, edge: "first" | "last"): number | null => {
+    const chars = charsOf(tokens[index].text);
+    const at = edge === "first" ? chars.findIndex((char) => !isTrimmed(char)) : chars.findLastIndex((char) => !isTrimmed(char));
+    if (at < 0) {
+      return null;
+    }
+    let from = 0;
+    const pieces = words[index].pieces;
+    for (let p = 0; p < pieces.length; p++) {
+      const to = from + charsOf(pieces[p].text).length;
+      if (at < to) {
+        return p;
+      }
+      from = to;
+    }
+    return null;
+  };
+
+  let previous: number | null = null; // The last word with letters
+  for (let i = 0; i < tokens.length; i++) {
+    const first = pieceAt(i, "first");
+    if (first === null) {
+      continue;
+    }
+    const last = previous !== null ? pieceAt(previous, "last") : null;
+    if (previous !== null && last !== null) {
+      const before = words[previous].pieces[last];
+      const after = words[i].pieces[first];
+      if (before.group !== null && before.group === after.group) {
+        const fill = { group: before.group, startMs: Math.max(before.startMs, after.startMs) };
+        const paint = (piece: WordPiece) => Object.assign(piece, fill);
+        words[previous].pieces.slice(last + 1).forEach(paint);
+        for (let between = previous + 1; between < i; between++) {
+          words[between].pieces.forEach(paint);
+          words[between].gapBefore = { ...fill };
+        }
+        words[i].pieces.slice(0, first).forEach(paint);
+        words[i].gapBefore = { ...fill };
+      }
+    }
+    previous = i;
+  }
+  return words;
 }
 
 // A rhyme group's color. Groups wrap around the swatch, as they do in the video.

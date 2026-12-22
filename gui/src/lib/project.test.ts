@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultProject, renumberRhymeGroups, shownPiecesOf, validateForExport, type ProjectFile, type Token } from "./project";
+import { defaultProject, renumberRhymeGroups, shownLineOf, shownPiecesOf, validateForExport, type ProjectFile, type Token } from "./project";
 
 function fieldsWithErrors(project: ProjectFile): string[] {
   return validateForExport(project).map((error) => error.field);
@@ -148,5 +148,52 @@ describe("renumberRhymeGroups", () => {
     const tokens = [word(0), word(1), word(0), word(null), word(2)];
     expect(renumberRhymeGroups(tokens)).toBe(false);
     expect(groups(tokens)).toEqual([0, 1, 0, null, 2]);
+  });
+});
+
+describe("shownLineOf", () => {
+  const word = (text: string, rhymeIndex: number | null, startMs: number, extra: Partial<Token> = {}): Token => ({
+    id: 0,
+    text,
+    startMs,
+    endMs: startMs + 500,
+    lineIndex: 0,
+    rhymeIndex,
+    ...extra,
+  });
+  const shown = (tokens: Token[], join = true) =>
+    shownLineOf(tokens, join).map(({ pieces, gapBefore }) => [gapBefore && [gapBefore.group, gapBefore.startMs], pieces.map((p) => [p.text, p.group, p.startMs])]);
+
+  it("leaves words apart without joinRhymes", () => {
+    expect(shown([word("cat", 0, 0), word("hat", 0, 1000)], false)).toEqual([
+      [null, [["cat", 0, 0]]],
+      [null, [["hat", 0, 1000]]],
+    ]);
+  });
+
+  it("joins neighbouring words in the same group, over their punctuation, once both are on", () => {
+    expect(shown([word("cat,", 0, 0), word('"hat"', 0, 1000)])).toEqual([
+      [null, [["cat", 0, 0], [",", 0, 1000]]],
+      [[0, 1000], [['"', 0, 1000], ["hat", 0, 1000], ['"', null, 1000]]],
+    ]);
+  });
+
+  it("joins across a comma word, and from a word's last part", () => {
+    const superstition = word("Superstition", null, 0, {
+      parts: [
+        { from: 0, to: 5, rhymeIndex: null, offsetMs: 0 },
+        { from: 5, to: 12, rhymeIndex: 1, offsetMs: 300 },
+      ],
+    });
+    expect(shown([superstition, word(",", null, 400), word("mission", 1, 1000)])).toEqual([
+      [null, [["Super", null, 0], ["stition", 1, 300]]],
+      [[1, 1000], [[",", 1, 1000]]],
+      [[1, 1000], [["mission", 1, 1000]]],
+    ]);
+  });
+
+  it("doesn't join different groups, or past a word in none", () => {
+    const result = shown([word("cat", 0, 0), word("bat", 1, 1000), word("no", null, 2000), word("sat", 1, 3000)]);
+    expect(result.map(([gap]) => gap)).toEqual([null, null, null, null]);
   });
 });

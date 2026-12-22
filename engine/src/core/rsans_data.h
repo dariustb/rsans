@@ -137,6 +137,10 @@ struct ProjectData {
         // of the video, so it loops seamlessly; otherwise they stay where the
         // last words leave them. On for projects that don't choose.
         bool rubberband = true;
+        // Neighbouring words in the same rhyme group are joined into one
+        // highlight, over the space and any punctuation between them. Off for
+        // projects that don't choose.
+        bool joinRhymes = false;
     } layout;
 
     struct ModelPaths {

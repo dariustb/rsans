@@ -246,6 +246,9 @@ ProjectData::ProjectData(const std::string& jsonContent) {
         if (layoutJson.contains("rubberband") && !layoutJson.at("rubberband").is_null()) {
             layout.rubberband = layoutJson.at("rubberband").get<bool>();
         }
+        if (layoutJson.contains("joinRhymes") && !layoutJson.at("joinRhymes").is_null()) {
+            layout.joinRhymes = layoutJson.at("joinRhymes").get<bool>();
+        }
 
         model.base = j.at("model").at("path").get<std::string>();
 
@@ -345,6 +348,9 @@ std::string ProjectData::toJson() const {
     }
     if (!layout.rubberband) {
         j["layout"]["rubberband"] = false;  // Optional: on when it's left out
+    }
+    if (layout.joinRhymes) {
+        j["layout"]["joinRhymes"] = true;  // Optional: off when it's left out
     }
 
     j["model"]["path"] = model.base;
