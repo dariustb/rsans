@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultProject, shownPiecesOf, validateForExport, type ProjectFile, type Token } from "./project";
+import { defaultProject, renumberRhymeGroups, shownPiecesOf, validateForExport, type ProjectFile, type Token } from "./project";
 
 function fieldsWithErrors(project: ProjectFile): string[] {
   return validateForExport(project).map((error) => error.field);
@@ -107,5 +107,46 @@ describe("shownPiecesOf", () => {
       { text: "stition", group: 4, startMs: 1500 },
       { text: '."', group: null, startMs: 1500 },
     ]);
+  });
+});
+
+describe("renumberRhymeGroups", () => {
+  const word = (rhymeIndex: number | null, extra: Partial<Token> = {}): Token => ({
+    id: 0,
+    text: "Superstition",
+    startMs: 0,
+    endMs: 1000,
+    lineIndex: 0,
+    rhymeIndex,
+    ...extra,
+  });
+  const groups = (tokens: Token[]) => tokens.map((t) => (t.parts ? t.parts.map((p) => p.rhymeIndex) : t.rhymeIndex));
+
+  it("numbers groups in the order they first come up", () => {
+    const tokens = [word(null), word(2), word(0), word(2), word(1), word(0)];
+    expect(renumberRhymeGroups(tokens)).toBe(true);
+    expect(groups(tokens)).toEqual([null, 0, 1, 0, 2, 1]);
+  });
+
+  it("moves a new group that starts first to the front, shifting the rest down", () => {
+    const tokens = [word(3), word(0), word(1), word(0), word(2)];
+    renumberRhymeGroups(tokens);
+    expect(groups(tokens)).toEqual([0, 1, 2, 1, 3]);
+  });
+
+  it("counts the parts of words, in order", () => {
+    const parts = [
+      { from: 0, to: 5, rhymeIndex: 4, offsetMs: 0 },
+      { from: 5, to: 12, rhymeIndex: 1, offsetMs: 400 },
+    ];
+    const tokens = [word(1, { parts }), word(4)];
+    renumberRhymeGroups(tokens);
+    expect(groups(tokens)).toEqual([[0, 1], 0]);
+  });
+
+  it("leaves groups already in order alone", () => {
+    const tokens = [word(0), word(1), word(0), word(null), word(2)];
+    expect(renumberRhymeGroups(tokens)).toBe(false);
+    expect(groups(tokens)).toEqual([0, 1, 0, null, 2]);
   });
 });

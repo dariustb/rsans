@@ -257,6 +257,44 @@ export function rhymeGroupsOf(token: Token): number[] {
   return [...new Set(groups.filter((group): group is number => group !== null))];
 }
 
+// Numbers the rhyme groups 0, 1, 2... in the order they first come up in the
+// lyrics (whole words and parts alike), so a group's color follows where it
+// starts: a group that starts earlier than the others takes the first color,
+// and the rest move down one. Changes the words in place; answers whether any
+// group's number changed.
+export function renumberRhymeGroups(tokens: Token[]): boolean {
+  const order = new Map<number, number>();
+  const renumber = (group: number | null): number | null => {
+    if (group === null) {
+      return null;
+    }
+    if (!order.has(group)) {
+      order.set(group, order.size);
+    }
+    return order.get(group)!;
+  };
+  let changed = false;
+  for (const token of tokens) {
+    // A word in parts is drawn by its parts, so only theirs count
+    if (hasParts(token)) {
+      for (const part of token.parts!) {
+        const group = renumber(part.rhymeIndex);
+        if (group !== part.rhymeIndex) {
+          part.rhymeIndex = group;
+          changed = true;
+        }
+      }
+    } else {
+      const group = renumber(token.rhymeIndex);
+      if (group !== token.rhymeIndex) {
+        token.rhymeIndex = group;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 export function partText(token: Token, part: RhymePart): string {
   return charsOf(token.text).slice(part.from, part.to).join("");
 }
