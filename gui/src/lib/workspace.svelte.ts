@@ -517,6 +517,8 @@ class Workspace {
       try {
         const project = await invoke<ProjectFile>("open_project", { path: chosen });
         renumberRhymeGroups(project.tokens);
+        // Rhymes were once joined for the whole project; they're joined word by word now
+        delete (project.layout as { joinRhymes?: boolean }).joinRhymes;
         this.open(project, chosen, baseName(chosen), JSON.stringify(project));
       } catch (error) {
         this.notify(`Can't open ${baseName(chosen)}: ${errorText(error)}`);
