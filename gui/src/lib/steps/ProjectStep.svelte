@@ -388,21 +388,6 @@
       </button>
     </div>
     <p class="text-[0.8846rem] text-faint">Each rhyme group takes the next color, starting over if there are more groups than colors.</p>
-    <label class="flex items-center gap-1.5 py-1" title="Neighbouring words in the same rhyme group share one highlight, over the space and any punctuation between them">
-      <input
-        type="checkbox"
-        class="accent-accent"
-        checked={project.layout.joinRhymes ?? false}
-        onchange={(event) => {
-          if (event.currentTarget.checked) {
-            project.layout.joinRhymes = true;
-          } else {
-            delete project.layout.joinRhymes; // Left out for off, as in projects that never chose
-          }
-        }}
-      />
-      Join neighbouring words in the same group into one highlight
-    </label>
   </section>
 
   <details id="advanced-settings" class="{SECTION} min-[1500px]:col-span-2">

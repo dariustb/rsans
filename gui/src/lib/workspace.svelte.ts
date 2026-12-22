@@ -950,6 +950,20 @@ class Workspace {
     }
   }
 
+  // Joins the word's highlight to the one before it, or separates them
+  setJoinBefore(index: number, joined: boolean) {
+    const token = this.tokens[index];
+    if (token && !this.running && (token.joinBefore ?? false) !== joined) {
+      this.remember(joined ? "join rhymes" : "separate rhymes");
+      if (joined) {
+        token.joinBefore = true;
+      } else {
+        delete token.joinBefore;
+      }
+      this.exported = false;
+    }
+  }
+
   // Moves when a part comes on, within its word
   nudgePart(index: number, part: number, deltaMs: number) {
     const token = this.tokens[index];

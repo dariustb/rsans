@@ -71,6 +71,16 @@ describe("selecting and changing words", () => {
     expect(ws.newRhymeGroup()).toBe(1);
   });
 
+  it("joins a word's highlight to the one before it, and undoes it", () => {
+    open(fourWords());
+    ws.setJoinBefore(1, true);
+    expect(ws.tokens[1].joinBefore).toBe(true);
+    ws.setJoinBefore(1, false);
+    expect(ws.tokens[1].joinBefore).toBeUndefined();
+    ws.undo();
+    expect(ws.tokens[1].joinBefore).toBe(true);
+  });
+
   it("numbers rhyme groups in the order they first come up, so a new group before the others takes the first color", () => {
     open(fourWords());
     ws.setWordRhyme(2, ws.newRhymeGroup());

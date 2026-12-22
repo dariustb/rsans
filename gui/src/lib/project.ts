@@ -19,6 +19,9 @@ export interface Token {
   rhymeIndex: number | null;
   anchored?: boolean; // Its start was set by hand, so syncing other words never moves it
   endSet?: boolean; // Its end was set by hand, so it can stop short of the next word's start
+  // Its highlight is joined to the word before's, over the space and any punctuation between
+  // them, when that word ends highlighted in the group this one starts in (see rhymeJoinBefore)
+  joinBefore?: boolean;
   parts?: RhymePart[]; // Its pieces, for rhymes inside it. Left out for a word highlighted whole.
 }
 
@@ -53,9 +56,6 @@ export interface ProjectFile {
   // textColor: the lyrics' color, #RRGGBB. Left out for DEFAULT_TEXT_COLOR.
   // rubberband: whether lyrics that scroll rubberband back to the start at the
   // end of the video, so it loops seamlessly. Left out for on.
-  // joinRhymes: whether neighbouring words in the same rhyme group are joined
-  // into one highlight, over the space and any punctuation between them. Left
-  // out for off.
   layout: {
     fontName: string;
     fontPath: string;
@@ -64,7 +64,6 @@ export interface ProjectFile {
     align?: LyricAlign;
     textColor?: string;
     rubberband?: boolean;
-    joinRhymes?: boolean;
   };
   model: { path: string };
   cmudict: string | null;
@@ -414,65 +413,95 @@ export function shownPiecesOf(token: Token): WordPiece[] {
   return shown.length > 0 ? shown : [{ text: token.text, group: null, startMs: token.startMs }];
 }
 
+// The piece of a word, as shownPiecesOf, holding its first or last letter, if it has any
+function letterPieceAt(token: Token, edge: "first" | "last"): { index: number; piece: WordPiece } | null {
+  const chars = charsOf(token.text);
+  const at = edge === "first" ? chars.findIndex((char) => !isTrimmed(char)) : chars.findLastIndex((char) => !isTrimmed(char));
+  if (at < 0) {
+    return null;
+  }
+  const pieces = shownPiecesOf(token);
+  let from = 0;
+  for (let index = 0; index < pieces.length; index++) {
+    from += charsOf(pieces[index].text).length;
+    if (at < from) {
+      return { index, piece: pieces[index] };
+    }
+  }
+  return null;
+}
+
+// Where a word's highlight can be joined to the one before it (with
+// joinBefore): the word with letters before it on its line ends highlighted in
+// the group the word starts in. That word, the pieces they meet at, and the
+// group and when the join comes on: once both are on. As the engine's
+// Ass::buildHighlights.
+interface RhymeJoin {
+  before: number;
+  last: number;
+  first: number;
+  group: number;
+  startMs: number;
+}
+
+function rhymeJoinBefore(tokens: Token[], index: number): RhymeJoin | null {
+  const token = tokens[index];
+  const first = token ? letterPieceAt(token, "first") : null;
+  if (!first || first.piece.group === null) {
+    return null;
+  }
+  for (let before = index - 1; before >= 0 && tokens[before].lineIndex === token.lineIndex; before--) {
+    const last = letterPieceAt(tokens[before], "last");
+    if (!last) {
+      continue; // A comma: joined over
+    }
+    if (last.piece.group !== first.piece.group) {
+      return null;
+    }
+    return { before, last: last.index, first: first.index, group: first.piece.group, startMs: Math.max(last.piece.startMs, first.piece.startMs) };
+  }
+  return null;
+}
+
+// The word the word's highlight could be joined to, before or after it, if any
+export function rhymeNeighbour(tokens: Token[], index: number, side: "before" | "after"): number | null {
+  if (side === "before") {
+    return rhymeJoinBefore(tokens, index)?.before ?? null;
+  }
+  for (let after = index + 1; after < tokens.length && tokens[after].lineIndex === tokens[index].lineIndex; after++) {
+    if (letterPieceAt(tokens[after], "first")) {
+      return rhymeJoinBefore(tokens, after)?.before === index ? after : null;
+    }
+  }
+  return null;
+}
+
 // How a line of words is shown highlighted: each word's pieces, as
-// shownPiecesOf, and how the space before it is highlighted, if at all. With
-// joinRhymes, a word that ends highlighted in a group and the next word with
-// letters on the line, if it starts highlighted in that group, are joined: the
-// punctuation, spaces and letterless words (a comma) between them are
-// highlighted too, once both are on. As the engine's Ass::buildHighlights.
+// shownPiecesOf, and how the space before it is highlighted, if at all. A word
+// joined to the one before it (see rhymeJoinBefore) has the punctuation,
+// spaces and letterless words (a comma) between them highlighted too.
 export interface ShownWord {
   pieces: WordPiece[];
   gapBefore: { group: number; startMs: number } | null;
 }
 
-export function shownLineOf(tokens: Token[], joinRhymes: boolean): ShownWord[] {
-  const words: ShownWord[] = tokens.map((token) => ({ pieces: shownPiecesOf(token).map((piece) => ({ ...piece })), gapBefore: null }));
-  if (!joinRhymes) {
-    return words;
-  }
-  // The piece holding the word's first or last letter, if it has any
-  const pieceAt = (index: number, edge: "first" | "last"): number | null => {
-    const chars = charsOf(tokens[index].text);
-    const at = edge === "first" ? chars.findIndex((char) => !isTrimmed(char)) : chars.findLastIndex((char) => !isTrimmed(char));
-    if (at < 0) {
-      return null;
+export function shownLineOf(tokens: Token[]): ShownWord[] {
+  const words: ShownWord[] = tokens.map((token) => ({ pieces: shownPiecesOf(token), gapBefore: null }));
+  tokens.forEach((token, i) => {
+    const join = token.joinBefore ? rhymeJoinBefore(tokens, i) : null;
+    if (!join) {
+      return;
     }
-    let from = 0;
-    const pieces = words[index].pieces;
-    for (let p = 0; p < pieces.length; p++) {
-      const to = from + charsOf(pieces[p].text).length;
-      if (at < to) {
-        return p;
-      }
-      from = to;
+    const fill = { group: join.group, startMs: join.startMs };
+    const paint = (piece: WordPiece) => Object.assign(piece, fill);
+    words[join.before].pieces.slice(join.last + 1).forEach(paint);
+    for (let between = join.before + 1; between < i; between++) {
+      words[between].pieces.forEach(paint);
+      words[between].gapBefore = { ...fill };
     }
-    return null;
-  };
-
-  let previous: number | null = null; // The last word with letters
-  for (let i = 0; i < tokens.length; i++) {
-    const first = pieceAt(i, "first");
-    if (first === null) {
-      continue;
-    }
-    const last = previous !== null ? pieceAt(previous, "last") : null;
-    if (previous !== null && last !== null) {
-      const before = words[previous].pieces[last];
-      const after = words[i].pieces[first];
-      if (before.group !== null && before.group === after.group) {
-        const fill = { group: before.group, startMs: Math.max(before.startMs, after.startMs) };
-        const paint = (piece: WordPiece) => Object.assign(piece, fill);
-        words[previous].pieces.slice(last + 1).forEach(paint);
-        for (let between = previous + 1; between < i; between++) {
-          words[between].pieces.forEach(paint);
-          words[between].gapBefore = { ...fill };
-        }
-        words[i].pieces.slice(0, first).forEach(paint);
-        words[i].gapBefore = { ...fill };
-      }
-    }
-    previous = i;
-  }
+    words[i].pieces.slice(0, join.first).forEach(paint);
+    words[i].gapBefore = { ...fill };
+  });
   return words;
 }
 

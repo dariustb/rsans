@@ -1653,37 +1653,6 @@ TEST(ProjectDataTest, ReadsRubberbandAndWritesItOnlyWhenOff) {
     EXPECT_FALSE(ProjectData(off.toJson()).layout.rubberband);
 }
 
-TEST(ProjectDataTest, ReadsJoinRhymesAndWritesItOnlyWhenOn) {
-    // Given
-    const std::string withJoin = R"({
-        "header": {"fontName": "Arial", "fontPath": "fonts/arial.ttf", "title": "T", "titleSize": 64, "artist": "A", "artistSize": 36, "media": "c.png"},
-        "audio": {"path": "test.wav", "length": 10},
-        "video": {"width": 1080, "height": 1920, "background": "#000000"},
-        "layout": {"fontName": "Arial", "fontPath": "fonts/arial.ttf", "fontSize": 48, "lineHeight": 60JOIN},
-        "model": {"path": "models/base.bin"},
-        "colorSwatch": [],
-        "tokens": []
-    })";
-    const auto withValue = [&](const std::string& value) {
-        std::string text = withJoin;
-        text.replace(text.find("JOIN"), 4, value);
-        return text;
-    };
-
-    // When
-    const ProjectData unchosen(withValue(""));
-    const ProjectData off(withValue(R"(, "joinRhymes": false)"));
-    const ProjectData on(withValue(R"(, "joinRhymes": true)"));
-
-    // Then: off unless turned on, and only written when it is
-    EXPECT_FALSE(unchosen.layout.joinRhymes);
-    EXPECT_FALSE(off.layout.joinRhymes);
-    EXPECT_TRUE(on.layout.joinRhymes);
-    EXPECT_EQ(json::parse(on.toJson())["layout"]["joinRhymes"], true);
-    EXPECT_FALSE(json::parse(off.toJson())["layout"].contains("joinRhymes"));
-    EXPECT_TRUE(ProjectData(on.toJson()).layout.joinRhymes);
-}
-
 TEST_F(ProjectValidationTest, ReportsUnknownLyricAlign) {
     // Given
     project.layout.align = "right";
@@ -1718,7 +1687,7 @@ TEST(ProjectDataTest, ToJsonKeepsAnchoredAndEndSetWordsAndOmitsTheFlagsOtherwise
         "model": {"path": "models/base.bin"},
         "colorSwatch": [],
         "tokens": [
-            {"id": 1, "text": "set", "startMs": 0, "endMs": 100, "lineIndex": 0, "rhymeIndex": null, "anchored": true, "endSet": true},
+            {"id": 1, "text": "set", "startMs": 0, "endMs": 100, "lineIndex": 0, "rhymeIndex": null, "anchored": true, "endSet": true, "joinBefore": true},
             {"id": 2, "text": "free", "startMs": 100, "endMs": 200, "lineIndex": 0, "rhymeIndex": null}
         ]
     })";
@@ -1735,6 +1704,10 @@ TEST(ProjectDataTest, ToJsonKeepsAnchoredAndEndSetWordsAndOmitsTheFlagsOtherwise
     EXPECT_TRUE(data.tokens.at(0).endSet);
     EXPECT_EQ(j["tokens"][0]["endSet"], true);
     EXPECT_FALSE(j["tokens"][1].contains("endSet"));
+    EXPECT_TRUE(data.tokens.at(0).joinBefore);
+    EXPECT_FALSE(data.tokens.at(1).joinBefore);
+    EXPECT_EQ(j["tokens"][0]["joinBefore"], true);
+    EXPECT_FALSE(j["tokens"][1].contains("joinBefore"));
 }
 
 TEST(ProjectDataTest, ProjectDataConstructorParsesTextColorsGivenThem) {

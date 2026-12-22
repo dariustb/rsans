@@ -569,11 +569,11 @@ void Ass::buildHighlights(std::ostringstream& ss) {
             draw(stretch, line);
         }
 
-        // Joined to the word before on its line when the highlight it ends with
-        // and the one this starts with are in the same group: one highlight over
-        // both and what's between them, once both are on. It's drawn from
-        // letters to letters, so it never starts or ends with a space.
-        if (d_data.layout.joinRhymes && previous && previous->line == line && previous->last && !stretches.empty()) {
+        // Joined to the word before on its line, when asked and the highlight
+        // it ends with and the one this starts with are in the same group: one
+        // highlight over both and what's between them, once both are on. It's
+        // drawn from letters to letters, so it never starts or ends with a space.
+        if (token.joinBefore && previous && previous->line == line && previous->last && !stretches.empty()) {
             const Stretch& before = *previous->last;
             const Stretch& first = stretches.front();
             if (before.to == previous->lettersTo && first.from == tokenCharPos + letters.from &&

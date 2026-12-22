@@ -47,6 +47,11 @@ struct Token {
     bool anchored = false;
     // Its end was set by hand, so it can stop short of the next word's start
     bool endSet = false;
+    // Its highlight is joined to the word before's, over the space and any
+    // punctuation between them, when they're on one line, that word ends
+    // highlighted in the group this one starts in, and no word with letters is
+    // between them. Has no effect otherwise.
+    bool joinBefore = false;
     // Its pieces, for rhymes inside it. Empty for a word highlighted whole.
     std::vector<RhymePart> parts;
 
@@ -137,10 +142,6 @@ struct ProjectData {
         // of the video, so it loops seamlessly; otherwise they stay where the
         // last words leave them. On for projects that don't choose.
         bool rubberband = true;
-        // Neighbouring words in the same rhyme group are joined into one
-        // highlight, over the space and any punctuation between them. Off for
-        // projects that don't choose.
-        bool joinRhymes = false;
     } layout;
 
     struct ModelPaths {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultProject, renumberRhymeGroups, shownLineOf, shownPiecesOf, validateForExport, type ProjectFile, type Token } from "./project";
+import { defaultProject, renumberRhymeGroups, rhymeNeighbour, shownLineOf, shownPiecesOf, validateForExport, type ProjectFile, type Token } from "./project";
 
 function fieldsWithErrors(project: ProjectFile): string[] {
   return validateForExport(project).map((error) => error.field);
@@ -159,19 +159,20 @@ describe("shownLineOf", () => {
     endMs: startMs + 500,
     lineIndex: 0,
     rhymeIndex,
+    joinBefore: true,
     ...extra,
   });
-  const shown = (tokens: Token[], join = true) =>
-    shownLineOf(tokens, join).map(({ pieces, gapBefore }) => [gapBefore && [gapBefore.group, gapBefore.startMs], pieces.map((p) => [p.text, p.group, p.startMs])]);
+  const shown = (tokens: Token[]) =>
+    shownLineOf(tokens).map(({ pieces, gapBefore }) => [gapBefore && [gapBefore.group, gapBefore.startMs], pieces.map((p) => [p.text, p.group, p.startMs])]);
 
-  it("leaves words apart without joinRhymes", () => {
-    expect(shown([word("cat", 0, 0), word("hat", 0, 1000)], false)).toEqual([
+  it("leaves words apart that don't ask to join", () => {
+    expect(shown([word("cat", 0, 0), word("hat", 0, 1000, { joinBefore: undefined })])).toEqual([
       [null, [["cat", 0, 0]]],
       [null, [["hat", 0, 1000]]],
     ]);
   });
 
-  it("joins neighbouring words in the same group, over their punctuation, once both are on", () => {
+  it("joins a word to the one before in its group, over their punctuation, once both are on", () => {
     expect(shown([word("cat,", 0, 0), word('"hat"', 0, 1000)])).toEqual([
       [null, [["cat", 0, 0], [",", 0, 1000]]],
       [[0, 1000], [['"', 0, 1000], ["hat", 0, 1000], ['"', null, 1000]]],
@@ -195,5 +196,19 @@ describe("shownLineOf", () => {
   it("doesn't join different groups, or past a word in none", () => {
     const result = shown([word("cat", 0, 0), word("bat", 1, 1000), word("no", null, 2000), word("sat", 1, 3000)]);
     expect(result.map(([gap]) => gap)).toEqual([null, null, null, null]);
+  });
+});
+
+describe("rhymeNeighbour", () => {
+  const word = (text: string, rhymeIndex: number | null, lineIndex = 0): Token => ({ id: 0, text, startMs: 0, endMs: 500, lineIndex, rhymeIndex });
+  const tokens = [word("cat", 0), word(",", null), word("hat", 0), word("bat", 1), word("mat", 1, 1)];
+
+  it("finds the word with letters on either side in the same group, on the same line", () => {
+    expect(rhymeNeighbour(tokens, 0, "after")).toBe(2);
+    expect(rhymeNeighbour(tokens, 2, "before")).toBe(0);
+    expect(rhymeNeighbour(tokens, 0, "before")).toBeNull();
+    expect(rhymeNeighbour(tokens, 2, "after")).toBeNull(); // Another group
+    expect(rhymeNeighbour(tokens, 3, "after")).toBeNull(); // Another line
+    expect(rhymeNeighbour(tokens, 1, "after")).toBeNull(); // No letters
   });
 });

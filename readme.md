@@ -159,7 +159,7 @@ rsans-engine --json analyze -i project.rsans -o out.rsans
 `full` reports the steps in turn. Progress restarts from 0 for each.
 
 ## Project File
-A project is a `.rsans` file containing JSON. The desktop app saves projects with this extension; the command line reads and writes any file name (older `.json` projects work everywhere). Every field shown below is required except `cmudict`, and `header.mediaHeight`, `header.mediaOffset`, `header.background`, `header.textColor`, `header.width`, `layout.align`, `layout.textColor`, `layout.rubberband` and `layout.joinRhymes` (not shown) are optional too, though a required path can be an empty string until a step needs it. A missing field or a wrong type stops the project being read, with an error saying where (`Invalid project file: (/header) key 'title' not found`). Fields RSANS doesn't know about are ignored, and aren't kept when it writes a project. A minimal one, before `analyze` has been run:
+A project is a `.rsans` file containing JSON. The desktop app saves projects with this extension; the command line reads and writes any file name (older `.json` projects work everywhere). Every field shown below is required except `cmudict`, and `header.mediaHeight`, `header.mediaOffset`, `header.background`, `header.textColor`, `header.width`, `layout.align`, `layout.textColor` and `layout.rubberband` (not shown) are optional too, though a required path can be an empty string until a step needs it. A missing field or a wrong type stops the project being read, with an error saying where (`Invalid project file: (/header) key 'title' not found`). Fields RSANS doesn't know about are ignored, and aren't kept when it writes a project. A minimal one, before `analyze` has been run:
 ```json
 {
     "header": {
@@ -197,7 +197,6 @@ A project is a `.rsans` file containing JSON. The desktop app saves projects wit
 | `layout.align` | Optional. `left` or `center`: whether each line of lyrics starts at the left margin or is centered on the video. Leave it out for `left` |
 | `layout.textColor` | Optional. The lyrics' `#RRGGBB` color. Leave it out for black. Rhyme highlights are drawn behind the words in their own colors |
 | `layout.rubberband` | Optional. When there are more lines than fit, the lyrics scroll at a steady pace, rest after the last word, and at the very end of the video snap back to where they started, like a rubber band, so the video loops seamlessly. Set it to `false` to leave them where the last words stop instead. Leave it out for `true` |
-| `layout.joinRhymes` | Optional. When `true`, neighbouring words on a line in the same rhyme group share one highlight, which also covers the space and any punctuation between them (a comma, quotes). The join comes on when the second word does. Leave it out for `false`, each word highlighted on its own |
 | `video.width`, `video.height` | Required, positive, and even (required by the H.264 encoder) |
 | `video.background` | Required. An FFmpeg color name or hex value, or `mesh` for the app's own dark glow with grain ("RSANS-style" in the desktop app) |
 | `model.path` | Whisper model, required by `analyze` |
@@ -205,6 +204,7 @@ A project is a `.rsans` file containing JSON. The desktop app saves projects wit
 | `colorSwatch` | `#RRGGBB` colors for rhyme groups; at least one is needed once there are rhymes |
 | `tokens` | The timed words. Filled in by `analyze`, rhyme groups added by `rhyme`, which replaces any groups they had |
 | `tokens[].parts` | Optional. Rhymes inside a word: pieces covering it in order, each `{"from", "to", "rhymeIndex", "offsetMs"}`. `from` and `to` count characters (`to` not included), `rhymeIndex` is a group or `null`, and `offsetMs` is when the piece is highlighted, after the word starts (no later than its end). With parts, a word is highlighted by its parts instead of its own `rhymeIndex`, and `rhyme` leaves it alone |
+| `tokens[].joinBefore` | Optional. When `true`, the word's highlight is joined to the word before it on its line, with the space and any punctuation between them (a comma, quotes) highlighted too, if that word ends highlighted in the group this one starts in. The join comes on when the later word does. Has no effect otherwise; leave it out for `false` |
 
 What each step needs:
 - **analyze:** `audio.path`, `model.path`

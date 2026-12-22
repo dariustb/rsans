@@ -1349,33 +1349,38 @@ std::vector<std::pair<std::string, std::string>> highlightsOf(const std::string&
 
 }  // namespace
 
-TEST(AssTest, AssConstructorJoinsNeighbouringRhymesGivenJoinRhymes) {
-    // Given: "cat, hat" in group 0, then "mat" on the next line and "sat" after a word in no group
-    const std::vector<Token> tokens = {
-        {1, "cat,", 1000, 1500, 0, 0}, {2, "hat", 2000, 2500, 0, 0},  {3, "mat", 3000, 3500, 1, 0},
-        {4, "no", 4000, 4500, 1, std::nullopt}, {5, "sat", 5000, 5500, 1, 0},
+TEST(AssTest, AssConstructorJoinsRhymesToTheWordBeforeGivenJoinBefore) {
+    // Given: "cat, hat bat" in group 0, then "mat" on the next line and "sat"
+    // after a word in no group; every word but "bat" asks to join
+    std::vector<Token> tokens = {
+        {1, "cat,", 1000, 1500, 0, 0}, {2, "hat", 2000, 2500, 0, 0}, {3, "bat", 2600, 2900, 0, 0},
+        {4, "mat", 3000, 3500, 1, 0}, {5, "no", 4000, 4500, 1, std::nullopt}, {6, "sat", 5000, 5500, 1, 0},
     };
-    ProjectData data = createTestProjectData(tokens, {"#FF0000"});
-    data.layout.joinRhymes = true;
+    for (Token& token : tokens) {
+        token.joinBefore = token.text != "bat";
+    }
+    const ProjectData data = createTestProjectData(tokens, {"#FF0000"});
 
     // When
     const auto highlights = highlightsOf(Ass(data).text(), "LyricHighlight_0");
 
-    // Then: each word, plus one over "cat, hat" once "hat" comes on, and nothing across lines or past "no"
+    // Then: each word, plus one over "cat, hat" once "hat" comes on, and
+    // nothing to "bat", across lines or past "no"
     const std::vector<std::pair<std::string, std::string>> expected = {
-        {"0:00:01.00", "cat"}, {"0:00:02.00", "hat"}, {"0:00:02.00", "cat, hat"},
+        {"0:00:01.00", "cat"}, {"0:00:02.00", "hat"}, {"0:00:02.00", "cat, hat"}, {"0:00:02.60", "bat"},
         {"0:00:03.00", "mat"}, {"0:00:05.00", "sat"},
     };
     EXPECT_EQ(highlights, expected);
 }
 
 TEST(AssTest, AssConstructorJoinsRhymesAcrossACommaWordAndRhymeParts) {
-    // Given: "Super|stition" with "stition" in group 0, a comma, then "mission" in group 0
+    // Given: "Super|stition" with "stition" in group 0, a comma, then "mission" in group 0, joined
     Token word(1, "Superstition", 1000, 2200, 0, std::nullopt);
     word.parts = {{0, 5, std::nullopt, 0}, {5, 12, 0, 500}};
-    const std::vector<Token> tokens = {word, {2, ",", 2200, 2300, 0, std::nullopt}, {3, "mission", 3000, 3500, 0, 0}};
-    ProjectData data = createTestProjectData(tokens, {"#FF0000"});
-    data.layout.joinRhymes = true;
+    Token mission(3, "mission", 3000, 3500, 0, 0);
+    mission.joinBefore = true;
+    const ProjectData data =
+        createTestProjectData({word, {2, ",", 2200, 2300, 0, std::nullopt}, mission}, {"#FF0000"});
 
     // When
     const auto highlights = highlightsOf(Ass(data).text(), "LyricHighlight_0");
@@ -1385,17 +1390,16 @@ TEST(AssTest, AssConstructorJoinsRhymesAcrossACommaWordAndRhymeParts) {
     EXPECT_EQ(highlights[2], std::make_pair(std::string("0:00:03.00"), std::string("stition, mission")));
 }
 
-TEST(AssTest, AssConstructorKeepsRhymesApartGivenNoJoinRhymesOrDifferentGroups) {
-    // Given: "cat hat" in group 0, then "bat" in group 1
-    const std::vector<Token> tokens = {{1, "cat", 1000, 1500, 0, 0}, {2, "hat", 2000, 2500, 0, 0}, {3, "bat", 3000, 3500, 0, 1}};
-    ProjectData data = createTestProjectData(tokens, {"#FF0000", "#00FF00"});
+TEST(AssTest, AssConstructorKeepsRhymesApartGivenDifferentGroups) {
+    // Given: "cat" in group 0, then "bat" in group 1, asking to join
+    Token bat(2, "bat", 3000, 3500, 0, 1);
+    bat.joinBefore = true;
+    const ProjectData data = createTestProjectData({{1, "cat", 1000, 1500, 0, 0}, bat}, {"#FF0000", "#00FF00"});
 
-    // When/Then: off, nothing is joined
-    EXPECT_EQ(highlightsOf(Ass(data).text(), "LyricHighlight_0").size(), 2u);
-
-    // When/Then: on, only the words in the same group are
-    data.layout.joinRhymes = true;
+    // When
     const std::string text = Ass(data).text();
-    EXPECT_EQ(highlightsOf(text, "LyricHighlight_0").size(), 3u);
+
+    // Then: nothing is joined
+    EXPECT_EQ(highlightsOf(text, "LyricHighlight_0").size(), 1u);
     EXPECT_EQ(highlightsOf(text, "LyricHighlight_1").size(), 1u);
 }

@@ -13,7 +13,7 @@ This walks through one song with the desktop app. The steps are along the top of
 - **Transcription**: the Whisper model. New projects start with `base.en`, a good start; if it isn't installed yet, press **Download**. A larger model is slower but hears more words correctly.
 - **Video**: its width and height (1080 × 1920 to start) and background: a color, or **RSANS-style**, the app's own dark glow with grain (in a project file, `"background": "mesh"`). Choosing RSANS-style turns the lyrics white; change them after if you like.
 - **Lyrics**: the font, its size and line height, whether lines are left-aligned or centered, their color, and whether lyrics that scroll rubberband back to the start at the end of the video, so it loops seamlessly.
-- **Rhyme colors**: one color per rhyme group, used in turn, and whether neighbouring words in the same group are joined into one highlight, over the space and any punctuation between them.
+- **Rhyme colors**: one color per rhyme group, used in turn.
 
 A new project starts with nothing marked. If you move on to another step while a required setting is still blank, you stay on the Project step and the blank ones are outlined in red; move on again to continue anyway. The **Checks** list on the right always shows what each step still needs.
 

@@ -246,9 +246,6 @@ ProjectData::ProjectData(const std::string& jsonContent) {
         if (layoutJson.contains("rubberband") && !layoutJson.at("rubberband").is_null()) {
             layout.rubberband = layoutJson.at("rubberband").get<bool>();
         }
-        if (layoutJson.contains("joinRhymes") && !layoutJson.at("joinRhymes").is_null()) {
-            layout.joinRhymes = layoutJson.at("joinRhymes").get<bool>();
-        }
 
         model.base = j.at("model").at("path").get<std::string>();
 
@@ -275,6 +272,9 @@ ProjectData::ProjectData(const std::string& jsonContent) {
             }
             if (tokenJson.contains("endSet") && tokenJson.at("endSet").is_boolean()) {
                 token.endSet = tokenJson.at("endSet").get<bool>();
+            }
+            if (tokenJson.contains("joinBefore") && tokenJson.at("joinBefore").is_boolean()) {
+                token.joinBefore = tokenJson.at("joinBefore").get<bool>();
             }
             if (tokenJson.contains("parts") && !tokenJson.at("parts").is_null()) {
                 for (const json& partJson : tokenJson.at("parts")) {
@@ -349,9 +349,6 @@ std::string ProjectData::toJson() const {
     if (!layout.rubberband) {
         j["layout"]["rubberband"] = false;  // Optional: on when it's left out
     }
-    if (layout.joinRhymes) {
-        j["layout"]["joinRhymes"] = true;  // Optional: off when it's left out
-    }
 
     j["model"]["path"] = model.base;
 
@@ -377,6 +374,9 @@ std::string ProjectData::toJson() const {
         }
         if (token.endSet) {
             tokenJson["endSet"] = true;
+        }
+        if (token.joinBefore) {
+            tokenJson["joinBefore"] = true;  // Optional: left out for words that aren't
         }
         if (!token.parts.empty()) {  // Optional: left out for words highlighted whole
             tokenJson["parts"] = json::array();

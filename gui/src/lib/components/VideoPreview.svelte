@@ -351,7 +351,7 @@
               >
                 <!-- Words are spaced as the video's are, with commas right after the word before -->
                 {#each lines as line, lineIndex (lineIndex)}
-                  {@const shown = shownLineOf(line, layout?.joinRhymes ?? false)}
+                  {@const shown = shownLineOf(line)}
                   <div>{#each line as token, i (token.id)}{#if i > 0 && !isComma(token)}<span style:background={highlight(shown[i].gapBefore)}>{" "}</span>{/if}<span>{#each shown[i].pieces as piece, p (p)}<span style:background={highlight(piece)}>{piece.text}</span>{/each}</span>{/each}</div>
                 {/each}
               </div>
