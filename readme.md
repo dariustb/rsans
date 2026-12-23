@@ -56,7 +56,7 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
 
 On Ubuntu/Debian:
 ```sh
-sudo apt-get install build-essential cmake git pkg-config clang-tidy libass-dev libsndfile1-dev
+sudo apt install build-essential cmake git pkg-config clang-tidy libass-dev libsndfile1-dev
 ```
 
 ### To run
