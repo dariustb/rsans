@@ -2,15 +2,16 @@
 
 #include <rsans_ass.h>
 #include <rsans_data.h>
-#include <rsans_io.h>
 #include <rsans_process.h>
 #include <rsans_task.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <stdexcept>
@@ -19,9 +20,42 @@
 
 #include <cerrno>
 #include <cstring>
+#include <fcntl.h>   // fcntl
 #include <stdlib.h>  // mkdtemp
 
 namespace  {
+
+// The subtitles for one export, in a temporary file from std::tmpfile. It has
+// no name, so it's gone as soon as it's closed or the engine ends, however it
+// ends (even by SIGKILL). ffmpeg, started while this is open, reads it through
+// /dev/fd: the file stays open across exec for it, rewound so it starts at the
+// top (on macOS, ffmpeg's copy shares this file's position).
+class TempSubtitles {
+  private:
+    std::unique_ptr<std::FILE, int (*)(std::FILE*)> d_file;
+
+  public:
+    explicit TempSubtitles(const std::string& text) : d_file(std::tmpfile(), &std::fclose) {
+        if (!d_file) {
+            throw std::runtime_error("Can't make a temporary file for the subtitles: " +
+                                     std::string(std::strerror(errno)));
+        }
+        if (std::fwrite(text.data(), 1, text.size(), d_file.get()) != text.size() ||
+            std::fflush(d_file.get()) != 0 || std::fseek(d_file.get(), 0, SEEK_SET) != 0) {
+            throw std::runtime_error("Can't write the subtitles to a temporary file: " +
+                                     std::string(std::strerror(errno)));
+        }
+        const int fd = fileno(d_file.get());
+        const int flags = ::fcntl(fd, F_GETFD);
+        if (flags == -1 || ::fcntl(fd, F_SETFD, flags & ~FD_CLOEXEC) == -1) {
+            throw std::runtime_error("Can't pass the subtitles to ffmpeg: " +
+                                     std::string(std::strerror(errno)));
+        }
+    }
+
+    // Where ffmpeg can open it, while this is open
+    std::string path() const { return "/dev/fd/" + std::to_string(fileno(d_file.get())); }
+};
 
 // Escapes a value placed inside an ffmpeg filtergraph (e.g. movie=<path>).
 // ffmpeg parses these in two passes, each with its own special characters,
@@ -270,15 +304,6 @@ StagedFonts::~StagedFonts() {
     std::filesystem::remove_all(d_dir, ec);
 }
 
-std::string subtitlePathFor(const std::string& outputVideoPath) {
-    std::filesystem::path assPath(outputVideoPath);
-    if (assPath.extension() == ".ass") {
-        throw std::invalid_argument(
-            "Output video path must not end in .ass: " + outputVideoPath);
-    }
-    return assPath.replace_extension(".ass").string();
-}
-
 int exportVideo(const ProjectData& data,
                 const std::string& outputVideoPath,
                 const std::string& ffmpegPath,
@@ -291,10 +316,7 @@ int exportVideo(const ProjectData& data,
     if (onStage) {
         onStage("building-subtitles");
     }
-    const Ass assSubtitles(data);
-    const std::string assPath = subtitlePathFor(outputVideoPath);
-
-    writeFile(assPath, assSubtitles.text());
+    const TempSubtitles subtitles(Ass(data).text());
 
     try {
         // Copied now, for this render only, and deleted when it ends
@@ -302,13 +324,12 @@ int exportVideo(const ProjectData& data,
         if (onStage) {
             onStage("rendering");
         }
-        return executeFfmpegBuild(data, outputVideoPath, ffmpegPath, assPath, fonts.dir(),
+        return executeFfmpegBuild(data, outputVideoPath, ffmpegPath, subtitles.path(), fonts.dir(),
                                   onOutput, onProgress, cancel);
     } catch (const CancelledError&) {
-        // A cancelled export leaves no half-written video or its subtitles behind
+        // A cancelled export leaves no half-written video behind
         std::error_code ec;
         std::filesystem::remove(outputVideoPath, ec);
-        std::filesystem::remove(assPath, ec);
         throw CancelledError("Export cancelled");
     }
 }

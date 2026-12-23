@@ -37,12 +37,12 @@ Args parseArgs(int argc, char** argv) {
     // export
     CLI::App* exportCmd = app.add_subcommand("export", "Render the lyric video");
     exportCmd->add_option("-i,--input", opts.exportOpt.input, "Project file to read (.rsans)")->required();
-    exportCmd->add_option("-o,--out", opts.exportOpt.output, "Video to write, e.g. song.mp4 (subtitles go beside it as .ass)")->required();
+    exportCmd->add_option("-o,--out", opts.exportOpt.output, "Video to write, e.g. song.mp4")->required();
 
     // full
     CLI::App* full = app.add_subcommand("full", "Analyze, rhyme and export in one go; the project isn't saved");
     full->add_option("-i,--input", opts.full.input, "Project file to read (.rsans)")->required();
-    full->add_option("-o,--out", opts.full.output, "Video to write, e.g. song.mp4 (subtitles go beside it as .ass)")->required();
+    full->add_option("-o,--out", opts.full.output, "Video to write, e.g. song.mp4")->required();
 
     // validate
     CLI::App* validate = app.add_subcommand("validate", "Check the project and list what each step still needs");

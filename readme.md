@@ -119,7 +119,7 @@ Error: Project is not ready to run:
 `rsans-engine validate` exits with 0 if the project could be read, even if steps aren't ready, and 1 if it couldn't.
 
 #### Stopping a step
-`SIGTERM`, `SIGINT` (Ctrl+C) or `SIGHUP` stops a step cleanly: ffmpeg is stopped, temporary files, partial videos and their subtitles are deleted, no output project is written, and `rsans-engine` exits with code 130. A second signal ends it at once, for when it can't respond: a Whisper model can't be interrupted while loading, so the first signal takes effect once it has loaded. `SIGKILL` skips the cleanup.
+`SIGTERM`, `SIGINT` (Ctrl+C) or `SIGHUP` stops a step cleanly: ffmpeg is stopped, temporary files and partial videos are deleted, no output project is written, and `rsans-engine` exits with code 130. A second signal ends it at once, for when it can't respond: a Whisper model can't be interrupted while loading, so the first signal takes effect once it has loaded. `SIGKILL` skips the cleanup.
 
 The steps have no pause of their own, but `SIGSTOP` and `SIGCONT` pause and resume one. Send them to the whole process group, since ffmpeg shares it and `rsans-engine` won't pass them on. A paused process acts on `SIGTERM` only after `SIGCONT`.
 
@@ -217,7 +217,8 @@ RSANS produces a rendered video file with time-synchronized lyric visualization 
 
 Primary outputs:
 - MP4 video containing the original audio and animated lyric overlays (karaoke-style word highlighting and rhyme-based color grouping)
-- The ASS subtitle file used to render the lyrics, written next to the video with the same name (`out.mp4` → `out.ass`). Useful for checking timings.
+
+The lyrics are drawn from ASS subtitles, kept in a temporary file with no name while the video renders, so nothing is left behind, even if the engine is killed.
 
 Intermediate artifacts:
 - Project files (`.rsans`, JSON) from `analyze` and `rhyme`, with the words, their timings, and rhyme group assignments

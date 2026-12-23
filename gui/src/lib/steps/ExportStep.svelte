@@ -8,7 +8,6 @@
   import { ws } from "#lib/workspace.svelte.ts";
 
   const project = $derived(ws.project as ProjectFile);
-  const subtitlePath = $derived(ws.exportPath.replace(/\.[^./]*$/, "") + ".ass");
 
   // Lines the video will cut off at its edge, measured in the lyrics' font as
   // the preview draws it
@@ -62,9 +61,6 @@
       <input id="export-path" class="input font-mono text-[0.9231rem]" spellcheck="false" bind:value={ws.exportPath} placeholder="song.mp4" />
       <button class="btn" onclick={() => ws.chooseExportPath()}>Browse…</button>
     </div>
-    {#if ws.exportPath}
-      <p class="mt-1 text-[0.8846rem] text-faint">Subtitles are saved beside it as <span class="font-mono">{subtitlePath}</span></p>
-    {/if}
   </div>
 
   {#if tooWide.length > 0}
