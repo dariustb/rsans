@@ -10,7 +10,7 @@
 # RSANS Lyric Alignment & Visualization Engine
 
 ## Overview
-RSANS is an offline-first tool that turns a song into a time-synchronized lyric video. It transcribes the vocals with offline speech recognition ([whisper.cpp](https://github.com/ggml-org/whisper.cpp)) to get each word and its timing, groups rhyming words automatically using the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict), and renders karaoke-style highlights with FFmpeg.
+RSANS is an offline-first tool that turns a song into a time-synchronized lyric video. It transcribes the vocals with [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) offline speech recognition to get each word and its timing, groups rhyming words automatically using the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict), and renders karaoke-style highlights with [FFmpeg](https://ffmpeg.org/).
 
 It can be used two ways:
 - **Desktop app:** `rsans`, with a live preview of the video, editing of the words, their timing and their lines, and every step a click away. See [gui/README.md](gui/README.md) to build it.
