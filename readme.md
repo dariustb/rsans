@@ -10,7 +10,7 @@
 # RSANS Lyric Alignment & Visualization Engine
 
 ## Overview
-RSANS is an offline-first tool that turns a song into a time-synchronized lyric video. It transcribes the vocals with offline speech recognition ([whisper.cpp](https://github.com/ggml-org/whisper.cpp)) to get each word and its timing, groups rhyming words automatically using the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict), and renders karaoke-style highlights with FFmpeg.
+RSANS is an offline-first tool that turns a song into a time-synchronized lyric video. It transcribes the vocals with [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) offline speech recognition to get each word and its timing, groups rhyming words automatically using the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict), and renders karaoke-style highlights with [FFmpeg](https://ffmpeg.org/).
 
 It can be used two ways:
 - **Desktop app:** `rsans`, with a live preview of the video, editing of the words, their timing and their lines, and every step a click away. See [gui/README.md](gui/README.md) to build it.
@@ -56,7 +56,7 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
 
 On Ubuntu/Debian:
 ```sh
-sudo apt-get install build-essential cmake git pkg-config clang-tidy libass-dev libsndfile1-dev
+sudo apt install build-essential cmake git pkg-config clang-tidy libass-dev libsndfile1-dev
 ```
 
 ### To run
@@ -102,6 +102,9 @@ rsans-engine --ffmpeg /opt/ffmpeg/bin/ffmpeg full -i project.rsans -o out.mp4
 
 # List what each step still needs, without running anything
 rsans-engine validate -i project.rsans
+
+# Print the version, e.g. "rsans-engine 0.1.0"
+rsans-engine --version
 ```
 
 Running `rsans-engine` with no subcommand prints the help.
@@ -116,7 +119,7 @@ Error: Project is not ready to run:
 `rsans-engine validate` exits with 0 if the project could be read, even if steps aren't ready, and 1 if it couldn't.
 
 #### Stopping a step
-`SIGTERM`, `SIGINT` (Ctrl+C) or `SIGHUP` stops a step cleanly: ffmpeg is stopped, temporary files, partial videos and their subtitles are deleted, no output project is written, and `rsans-engine` exits with code 130. A second signal ends it at once, for when it can't respond: a Whisper model can't be interrupted while loading, so the first signal takes effect once it has loaded. `SIGKILL` skips the cleanup.
+`SIGTERM`, `SIGINT` (Ctrl+C) or `SIGHUP` stops a step cleanly: ffmpeg is stopped, temporary files and partial videos are deleted, no output project is written, and `rsans-engine` exits with code 130. A second signal ends it at once, for when it can't respond: a Whisper model can't be interrupted while loading, so the first signal takes effect once it has loaded. `SIGKILL` skips the cleanup.
 
 The steps have no pause of their own, but `SIGSTOP` and `SIGCONT` pause and resume one. Send them to the whole process group, since ffmpeg shares it and `rsans-engine` won't pass them on. A paused process acts on `SIGTERM` only after `SIGCONT`.
 
@@ -201,6 +204,7 @@ A project is a `.rsans` file containing JSON. The desktop app saves projects wit
 | `colorSwatch` | `#RRGGBB` colors for rhyme groups; at least one is needed once there are rhymes |
 | `tokens` | The timed words. Filled in by `analyze`, rhyme groups added by `rhyme`, which replaces any groups they had |
 | `tokens[].parts` | Optional. Rhymes inside a word: pieces covering it in order, each `{"from", "to", "rhymeIndex", "offsetMs"}`. `from` and `to` count characters (`to` not included), `rhymeIndex` is a group or `null`, and `offsetMs` is when the piece is highlighted, after the word starts (no later than its end). With parts, a word is highlighted by its parts instead of its own `rhymeIndex`, and `rhyme` leaves it alone |
+| `tokens[].joinBefore` | Optional. When `true`, the word's highlight is joined to the word before it on its line, with the space and any punctuation between them (a comma, quotes) highlighted too, if that word ends highlighted in the group this one starts in. The join comes on when the later word does. Has no effect otherwise; leave it out for `false` |
 
 What each step needs:
 - **analyze:** `audio.path`, `model.path`
@@ -213,10 +217,18 @@ RSANS produces a rendered video file with time-synchronized lyric visualization 
 
 Primary outputs:
 - MP4 video containing the original audio and animated lyric overlays (karaoke-style word highlighting and rhyme-based color grouping)
-- The ASS subtitle file used to render the lyrics, written next to the video with the same name (`out.mp4` → `out.ass`). Useful for checking timings.
+
+The lyrics are drawn from ASS subtitles, kept in a temporary file with no name while the video renders, so nothing is left behind, even if the engine is killed.
 
 Intermediate artifacts:
 - Project files (`.rsans`, JSON) from `analyze` and `rhyme`, with the words, their timings, and rhyme group assignments
+
+## Versioning
+The version is set in one place, the `version` field of `gui/package.json`, and everything else reads it from there:
+- The desktop app and its installers (`gui/src-tauri/tauri.conf.json` points to it), shown in the app's About dialog
+- The engine's CMake build, as `RSANS_VERSION` (the full version) and `PROJECT_VERSION` (its numbers only, without a pre-release part like `-beta.1`). `rsans-engine --version` prints the full version
+
+To change it, run `npm version <version> --no-git-tag-version` in `gui/` (e.g. `npm version 0.1.0-beta.1 --no-git-tag-version`), or edit the field. The engine's next build picks it up on its own. The documentation site in `docs/` has its own version, which isn't the app's.
 
 ## Testing
 All tests are built as part of the normal build

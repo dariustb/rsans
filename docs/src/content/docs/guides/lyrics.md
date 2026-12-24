@@ -58,6 +58,10 @@ The video cuts off a line that's wider than it. The **Export** step lists any su
 
 **Detect rhymes** groups the words by how they sound, and each group takes the next of the project's rhyme colors. Afterwards you can put a word in any group, start a new one, or take it out of every group. Running **Detect rhymes** again replaces groups you've set by hand, except for words in parts (below), and **Remove all rhymes** clears them all, after asking.
 
+### Joining neighbouring rhymes
+
+When words next to each other on a line are in the same group, they can share one highlight, with the space and any punctuation between them highlighted too, so *cat, hat* reads as one block of color. Select either word: under its group, **Join with "…" before it** or **after it** joins it to its neighbour. The join comes on when the later word does. It stays set if you move a word to another group, and takes effect again if the two are back in the same group.
+
 ### Rhymes inside words
 
 A rhyme can be part of a word, like the *stition* in **Superstition** rhyming with *position*, or one word can hold two rhymes. On the **Rhymes** step, select the word and, under **Rhymes inside the word**, type it with `|` between its parts (`Super|stition`), then press Enter. Each part then gets its own group, or none, and only the parts in a group are highlighted, each in its own color.

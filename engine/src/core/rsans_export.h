@@ -10,11 +10,6 @@
 // Receives each line of ffmpeg's output (stdout and stderr combined).
 using FfmpegOutputHandler = std::function<void(const std::string& line)>;
 
-// Returns where the subtitle file for an output video is written: the same
-// path with an .ass extension (e.g. "songs/out.mp4" -> "songs/out.ass").
-// Throws std::invalid_argument if the output path itself ends in .ass.
-std::string subtitlePathFor(const std::string& outputVideoPath);
-
 // A temporary folder holding copies of some font files, for one export.
 // ffmpeg's subtitles filter takes a single fonts folder, and libass loads only
 // the files directly in it (not in subfolders), so fonts kept in different
@@ -42,13 +37,13 @@ class StagedFonts {
     const std::vector<std::string>& files() const { return d_files; }
 };
 
-// Renders the video. The subtitle file is written next to the output video
-// (see subtitlePathFor) and kept afterwards. The two fonts are copied to a
-// temporary folder for the render only (see StagedFonts).
+// Renders the video. The subtitles it's drawn from go in a temporary file with
+// no name, for the render only, which nothing outlives. The two fonts are
+// copied to a temporary folder for the render only (see StagedFonts).
 // - onOutput: ffmpeg's log lines, captured rather than written to the terminal
 // - onProgress: fraction of the video rendered so far, from 0.0 to 1.0
-// - cancel: if requested, ffmpeg is stopped, the partial video and subtitle
-//   file are deleted, and CancelledError is thrown
+// - cancel: if requested, ffmpeg is stopped, the partial video is deleted,
+//   and CancelledError is thrown
 // - onStage: "building-subtitles", then "rendering". onProgress only reports
 //   during rendering.
 // Throws std::runtime_error if ffmpeg cannot be started or fails.

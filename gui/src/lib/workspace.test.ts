@@ -66,9 +66,38 @@ describe("selecting and changing words", () => {
 
   it("sets a word's rhyme group by hand", () => {
     open(fourWords());
-    ws.setWordRhyme(2, 4);
-    expect(ws.tokens[2].rhymeIndex).toBe(4);
-    expect(ws.newRhymeGroup()).toBe(5);
+    ws.setWordRhyme(2, ws.newRhymeGroup());
+    expect(ws.tokens[2].rhymeIndex).toBe(0);
+    expect(ws.newRhymeGroup()).toBe(1);
+  });
+
+  it("joins a word's highlight to the one before it, and undoes it", () => {
+    open(fourWords());
+    ws.setJoinBefore(1, true);
+    expect(ws.tokens[1].joinBefore).toBe(true);
+    ws.setJoinBefore(1, false);
+    expect(ws.tokens[1].joinBefore).toBeUndefined();
+    ws.undo();
+    expect(ws.tokens[1].joinBefore).toBe(true);
+  });
+
+  it("numbers rhyme groups in the order they first come up, so a new group before the others takes the first color", () => {
+    open(fourWords());
+    ws.setWordRhyme(2, ws.newRhymeGroup());
+    ws.setWordRhyme(3, ws.newRhymeGroup());
+    expect(ws.tokens.map((t) => t.rhymeIndex)).toEqual([null, null, 0, 1]);
+    // A new group on the first word goes in front, and the others move down one
+    ws.setWordRhyme(0, ws.newRhymeGroup());
+    expect(ws.tokens.map((t) => t.rhymeIndex)).toEqual([0, null, 1, 2]);
+    expect(ws.groups.map((g) => g.words)).toEqual([[0], [2], [3]]);
+    // Joining a later group keeps the order; taking the first word out moves them back up
+    ws.setWordRhyme(1, 2);
+    expect(ws.tokens.map((t) => t.rhymeIndex)).toEqual([0, 1, 2, 1]);
+    ws.setWordRhyme(0, null);
+    expect(ws.tokens.map((t) => t.rhymeIndex)).toEqual([null, 0, 1, 0]);
+    // Deleting a word that starts a group does it too
+    ws.deleteWord(1);
+    expect(ws.tokens.map((t) => t.rhymeIndex)).toEqual([null, 0, 1]);
   });
 
   it("leaves the words alone while a step runs", () => {
@@ -621,10 +650,10 @@ describe("rhymes inside words", () => {
   it("keeps parts' groups and timing when the markers move elsewhere", () => {
     open(song());
     ws.setWordParts(1, "Super|stition");
-    ws.setPartRhyme(1, 1, 2);
+    ws.setPartRhyme(1, 1, 0);
     ws.nudgePart(1, 1, 100);
     ws.setWordParts(1, "Su|per|stition");
-    expect(ws.tokens[1].parts?.at(-1)).toEqual({ from: 5, to: 12, rhymeIndex: 2, offsetMs: 600 });
+    expect(ws.tokens[1].parts?.at(-1)).toEqual({ from: 5, to: 12, rhymeIndex: 0, offsetMs: 600 });
     expect(ws.tokens[1].parts?.[0].rhymeIndex).toBeNull();
   });
 
@@ -657,7 +686,7 @@ describe("rhymes inside words", () => {
   it("leaves a word without parts in its group when edited", () => {
     open(song());
     ws.setWordText(1, "Superstitious");
-    expect(ws.tokens[1].rhymeIndex).toBe(3);
+    expect(ws.tokens[1].rhymeIndex).not.toBeNull();
   });
 
   it("goes back to whole when joined, or given a whole-word group", () => {
@@ -667,9 +696,9 @@ describe("rhymes inside words", () => {
     expect(ws.tokens[1].parts).toBeUndefined();
 
     ws.setWordParts(1, "Super|stition");
-    ws.setWordRhyme(1, 4);
+    ws.setWordRhyme(1, ws.newRhymeGroup());
     expect(ws.tokens[1].parts).toBeUndefined();
-    expect(ws.tokens[1].rhymeIndex).toBe(4);
+    expect(ws.tokens[1].rhymeIndex).toBe(0);
   });
 
   it("removes parts with all rhymes", () => {

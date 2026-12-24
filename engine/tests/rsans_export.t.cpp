@@ -19,26 +19,6 @@
 #include <string>
 #include <vector>
 
-TEST(SubtitlePathTest, SubtitlePathForReplacesExtensionGivenRelativePath) {
-    EXPECT_EQ(subtitlePathFor("out.mp4"), "out.ass");
-}
-
-TEST(SubtitlePathTest, SubtitlePathForKeepsDirectoryGivenAbsolutePath) {
-    EXPECT_EQ(subtitlePathFor("/home/user/songs/my song.mp4"), "/home/user/songs/my song.ass");
-}
-
-TEST(SubtitlePathTest, SubtitlePathForReplacesOnlyLastExtensionGivenDottedName) {
-    EXPECT_EQ(subtitlePathFor("songs/track.v2.final.mkv"), "songs/track.v2.final.ass");
-}
-
-TEST(SubtitlePathTest, SubtitlePathForAppendsExtensionGivenNoExtension) {
-    EXPECT_EQ(subtitlePathFor("songs/output"), "songs/output.ass");
-}
-
-TEST(SubtitlePathTest, SubtitlePathForThrowsGivenAssOutputPath) {
-    EXPECT_THROW(subtitlePathFor("songs/output.ass"), std::invalid_argument);
-}
-
 // Export with a real ffmpeg. Skipped where ffmpeg or a test font is missing.
 
 namespace {
@@ -101,7 +81,8 @@ TEST_F(ExportTest, ExportVideoReportsIncreasingProgressEndingAtOne) {
     EXPECT_LT(fractions.front(), 1.0);
     EXPECT_DOUBLE_EQ(fractions.back(), 1.0);
     EXPECT_TRUE(std::filesystem::exists(output));
-    EXPECT_TRUE(std::filesystem::exists(subtitlePathFor(output)));
+    // The subtitles were temporary: nothing is left beside the video
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(output).replace_extension(".ass")));
 }
 
 TEST_F(ExportTest, ExportVideoReportsStagesInOrder) {
@@ -176,7 +157,7 @@ TEST_F(ExportTest, ExportVideoDeletesPartialFilesGivenCancelDuringRender) {
     EXPECT_GE(cancelledAt, 0.0);
     EXPECT_LT(cancelledAt, 1.0);
     EXPECT_FALSE(std::filesystem::exists(output));
-    EXPECT_FALSE(std::filesystem::exists(subtitlePathFor(output)));
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(output).replace_extension(".ass")));
 }
 
 TEST_F(ExportTest, ExportVideoWritesNothingGivenCancelAlreadyRequested) {
@@ -187,7 +168,7 @@ TEST_F(ExportTest, ExportVideoWritesNothingGivenCancelAlreadyRequested) {
     // When / Then
     EXPECT_THROW(exportVideo(project, output, "ffmpeg", {}, {}, &cancel), CancelledError);
     EXPECT_FALSE(std::filesystem::exists(output));
-    EXPECT_FALSE(std::filesystem::exists(subtitlePathFor(output)));
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::path(output).replace_extension(".ass")));
 }
 
 // Fonts that aren't installed, in unrelated folders

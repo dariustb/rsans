@@ -25,6 +25,17 @@ std::size_t utf8Length(const std::string& text);
 // gives the string's size.
 std::size_t utf8Offset(const std::string& text, std::size_t chars);
 
+// Where a word's letters and digits are, in bytes: from its first one up to
+// (not including) the end of its last one, leaving out quotes, commas and
+// other punctuation at its start and end. Punctuation between them ("don't")
+// is inside. from == to for a word with none, like a comma. Only this span of
+// a word is highlighted; the GUI's shownPiecesOf follows the same rule.
+struct TextSpan {
+    std::size_t from = 0;
+    std::size_t to = 0;
+};
+TextSpan wordLetters(const std::string& text);
+
 struct Token {
     int id;
     std::string text;
@@ -36,6 +47,11 @@ struct Token {
     bool anchored = false;
     // Its end was set by hand, so it can stop short of the next word's start
     bool endSet = false;
+    // Its highlight is joined to the word before's, over the space and any
+    // punctuation between them, when they're on one line, that word ends
+    // highlighted in the group this one starts in, and no word with letters is
+    // between them. Has no effect otherwise.
+    bool joinBefore = false;
     // Its pieces, for rhymes inside it. Empty for a word highlighted whole.
     std::vector<RhymePart> parts;
 

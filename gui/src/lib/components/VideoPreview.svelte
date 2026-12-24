@@ -2,7 +2,7 @@
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import { fonts, previewFamily } from "#lib/fonts.svelte.ts";
   import { ws } from "#lib/workspace.svelte.ts";
-  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, groupColor, isComma, piecesOf, type Token, type WordPiece } from "#lib/project.ts";
+  import { DEFAULT_HEADER_BACKGROUND, DEFAULT_TEXT_COLOR, MESH_BACKGROUND, groupColor, isComma, shownLineOf, type Token } from "#lib/project.ts";
   import { LEFT_MARGIN } from "#lib/line-fit.ts";
   import { planScroll, scrollOffsetAt } from "#lib/scroll.ts";
 
@@ -266,8 +266,9 @@
 
   // In the video, a word's color comes on when it's sung and stays on. A word
   // in parts has each part's come on at its own time.
-  function highlight(token: Token, piece: WordPiece): string | undefined {
-    if (piece.group === null || isComma(token) || ws.playheadMs < piece.startMs || !ws.project) {
+  // Joined rhymes light the space between words too.
+  function highlight(piece: { group: number | null; startMs: number } | null): string | undefined {
+    if (!piece || piece.group === null || ws.playheadMs < piece.startMs || !ws.project) {
       return undefined;
     }
     return groupColor(ws.project.colorSwatch, piece.group);
@@ -348,8 +349,10 @@
                 style:font-size="{layout?.fontSize}px"
                 style:line-height="{lineHeight}px"
               >
+                <!-- Words are spaced as the video's are, with commas right after the word before -->
                 {#each lines as line, lineIndex (lineIndex)}
-                  <div>{#each line as token, i (token.id)}{#if i > 0}{" "}{/if}<span>{#each piecesOf(token) as piece, p (p)}<span style:background={highlight(token, piece)}>{piece.text}</span>{/each}</span>{/each}</div>
+                  {@const shown = shownLineOf(line)}
+                  <div>{#each line as token, i (token.id)}{#if i > 0 && !isComma(token)}<span style:background={highlight(shown[i].gapBefore)}>{" "}</span>{/if}<span>{#each shown[i].pieces as piece, p (p)}<span style:background={highlight(piece)}>{piece.text}</span>{/each}</span>{/each}</div>
                 {/each}
               </div>
             </div>

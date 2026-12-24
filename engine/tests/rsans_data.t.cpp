@@ -1687,7 +1687,7 @@ TEST(ProjectDataTest, ToJsonKeepsAnchoredAndEndSetWordsAndOmitsTheFlagsOtherwise
         "model": {"path": "models/base.bin"},
         "colorSwatch": [],
         "tokens": [
-            {"id": 1, "text": "set", "startMs": 0, "endMs": 100, "lineIndex": 0, "rhymeIndex": null, "anchored": true, "endSet": true},
+            {"id": 1, "text": "set", "startMs": 0, "endMs": 100, "lineIndex": 0, "rhymeIndex": null, "anchored": true, "endSet": true, "joinBefore": true},
             {"id": 2, "text": "free", "startMs": 100, "endMs": 200, "lineIndex": 0, "rhymeIndex": null}
         ]
     })";
@@ -1704,6 +1704,10 @@ TEST(ProjectDataTest, ToJsonKeepsAnchoredAndEndSetWordsAndOmitsTheFlagsOtherwise
     EXPECT_TRUE(data.tokens.at(0).endSet);
     EXPECT_EQ(j["tokens"][0]["endSet"], true);
     EXPECT_FALSE(j["tokens"][1].contains("endSet"));
+    EXPECT_TRUE(data.tokens.at(0).joinBefore);
+    EXPECT_FALSE(data.tokens.at(1).joinBefore);
+    EXPECT_EQ(j["tokens"][0]["joinBefore"], true);
+    EXPECT_FALSE(j["tokens"][1].contains("joinBefore"));
 }
 
 TEST(ProjectDataTest, ProjectDataConstructorParsesTextColorsGivenThem) {
@@ -1862,4 +1866,27 @@ TEST(ProjectValidationPartsTest, RejectsGapsOverlapsAndPartsPastTheEnd) {
     EXPECT_FALSE(tokenErrors(partedWord({{0, 5, std::nullopt, 0}, {5, 10, 0, 0}})).empty());   // Short of the end
     EXPECT_FALSE(tokenErrors(partedWord({{0, 12, 0, -1}})).empty());                             // Negative offset
     EXPECT_FALSE(tokenErrors(partedWord({{0, 12, -1, 0}})).empty());                             // Negative group
+}
+
+TEST(WordLettersTest, LeavesOutPunctuationAtTheEnds) {
+    // Given/When/Then: the span is the letters and digits, in bytes
+    const auto span = [](const std::string& text) {
+        const TextSpan letters = wordLetters(text);
+        return text.substr(letters.from, letters.to - letters.from);
+    };
+    EXPECT_EQ(span("hello"), "hello");
+    EXPECT_EQ(span("\"Hello,\""), "Hello");
+    EXPECT_EQ(span("(yeah)!"), "yeah");
+    EXPECT_EQ(span("don't."), "don't");
+    EXPECT_EQ(span("'99"), "99");
+    EXPECT_EQ(span("\u00BFQu\u00E9?"), "Qu\u00E9");                    // ¿Qué?
+    EXPECT_EQ(span("\u201CLove\u2026\u201D"), "Love");                 // “Love…”
+    EXPECT_EQ(span("\u300C\u611B\u300D\u3002"), "\u611B");           // 「愛」。
+}
+
+TEST(WordLettersTest, IsEmptyForAWordWithNoLettersOrDigits) {
+    for (const std::string text : {",", "\u2014", "...", ""}) {
+        const TextSpan letters = wordLetters(text);
+        EXPECT_EQ(letters.from, letters.to) << text;
+    }
 }

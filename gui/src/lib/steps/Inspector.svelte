@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChecksList from "#lib/components/ChecksList.svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import { PART_MARKER, formatTime, groupColor, hasParts, markedParts, partStartMs, partText, partsFromMarked, textOn } from "#lib/project.ts";
+  import { PART_MARKER, formatTime, groupColor, hasParts, markedParts, partStartMs, partText, partsFromMarked, rhymeNeighbour, textOn } from "#lib/project.ts";
   import { ws, type LineMove } from "#lib/workspace.svelte.ts";
 
   import { tick } from "svelte";
@@ -50,6 +50,20 @@
   function wordsOf(names: string[]): string {
     return names.length > 4 ? `${names.slice(0, 4).join(", ")} +${names.length - 4}` : names.join(", ");
   }
+
+  // The neighbouring words in the same group it can share a highlight with
+  const neighbours = $derived(
+    token
+      ? (["before", "after"] as const).flatMap((side) => {
+          const index = rhymeNeighbour(ws.tokens, ws.selectedWord, side);
+          if (index === null) {
+            return [];
+          }
+          const joiner = side === "before" ? ws.selectedWord : index; // The later word holds the join
+          return [{ side, text: ws.tokens[index].text, joiner, joined: ws.tokens[joiner].joinBefore ?? false }];
+        })
+      : [],
+  );
 
   // The parts being typed, "Super|stition". Starts as the word's parts and is
   // put back when the word or its parts change.
@@ -247,6 +261,16 @@
               New group
             </button>
           </div>
+          {#if neighbours.length > 0}
+            <div class="mt-2 flex flex-col gap-1">
+              {#each neighbours as { side, text, joiner, joined } (side)}
+                <label class="flex items-center gap-1.5" title="One highlight over both words, with the space and any punctuation between them">
+                  <input type="checkbox" class="accent-accent" checked={joined} onchange={(event) => ws.setJoinBefore(joiner, event.currentTarget.checked)} />
+                  Join with “{text}” {side === "before" ? "before it" : "after it"}
+                </label>
+              {/each}
+            </div>
+          {/if}
         </fieldset>
 
         <fieldset disabled={ws.running}>

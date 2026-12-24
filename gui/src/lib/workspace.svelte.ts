@@ -14,6 +14,7 @@ import {
   hasRhyme,
   partsFromMarked,
   piecesOf,
+  renumberRhymeGroups,
   validateForAnalyze,
   validateForExport,
   validateForRhyme,
@@ -515,6 +516,9 @@ class Workspace {
       }
       try {
         const project = await invoke<ProjectFile>("open_project", { path: chosen });
+        renumberRhymeGroups(project.tokens);
+        // Rhymes were once joined for the whole project; they're joined word by word now
+        delete (project.layout as { joinRhymes?: boolean }).joinRhymes;
         this.open(project, chosen, baseName(chosen), JSON.stringify(project));
       } catch (error) {
         this.notify(`Can't open ${baseName(chosen)}: ${errorText(error)}`);
@@ -794,6 +798,7 @@ class Workspace {
       } else if (step === "rhyme") {
         this.remember("detect rhymes");
         this.project.tokens = result.tokens;
+        renumberRhymeGroups(this.project.tokens);
         this.rhymesOutOfDate = false;
         this.exported = false;
       } else {
@@ -886,6 +891,7 @@ class Workspace {
         token.rhymeIndex = null;
       }
       token.text = text;
+      renumberRhymeGroups(this.tokens);
       this.wordsChanged();
     }
   }
@@ -897,6 +903,7 @@ class Workspace {
       this.remember("change rhyme group");
       delete token.parts;
       token.rhymeIndex = group;
+      renumberRhymeGroups(this.tokens);
       this.exported = false;
     }
   }
@@ -919,6 +926,7 @@ class Workspace {
       if (hasParts(token)) {
         this.remember("join word parts");
         delete token.parts;
+        renumberRhymeGroups(this.tokens);
         this.exported = false;
       }
       return true;
@@ -929,6 +937,7 @@ class Workspace {
     this.remember(hasParts(token) ? "change word parts" : "split word into parts");
     token.parts = parts;
     token.rhymeIndex = null;
+    renumberRhymeGroups(this.tokens);
     this.exported = false;
     return true;
   }
@@ -938,6 +947,21 @@ class Workspace {
     if (target && !this.running && target.rhymeIndex !== group) {
       this.remember("change part's rhyme group");
       target.rhymeIndex = group;
+      renumberRhymeGroups(this.tokens);
+      this.exported = false;
+    }
+  }
+
+  // Joins the word's highlight to the one before it, or separates them
+  setJoinBefore(index: number, joined: boolean) {
+    const token = this.tokens[index];
+    if (token && !this.running && (token.joinBefore ?? false) !== joined) {
+      this.remember(joined ? "join rhymes" : "separate rhymes");
+      if (joined) {
+        token.joinBefore = true;
+      } else {
+        delete token.joinBefore;
+      }
       this.exported = false;
     }
   }
@@ -1060,6 +1084,7 @@ class Workspace {
     }
     this.remember("delete word");
     this.project.tokens.splice(index, 1);
+    renumberRhymeGroups(this.project.tokens);
     this.selectWord(index);
     this.wordsChanged();
   }

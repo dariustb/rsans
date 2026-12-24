@@ -24,7 +24,7 @@ rsans-engine full -i project.rsans -o out.mp4
 rsans-engine validate -i project.rsans
 ```
 
-`-i` is the project to read and `-o` is where to write the result: a project for `analyze` and `rhyme`, a video for `export` and `full`. Exporting also saves the subtitles the video was rendered from beside it, as `out.ass`.
+`-i` is the project to read and `-o` is where to write the result: a project for `analyze` and `rhyme`, a video for `export` and `full`.
 
 Add `--ffmpeg /path/to/ffmpeg` before the command to use a specific FFmpeg:
 

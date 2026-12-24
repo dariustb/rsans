@@ -1268,6 +1268,48 @@ TEST(AssTest, AssConstructorHighlightsRhymePartsAtTheirOwnTimesAndPlaces) {
     EXPECT_GT(posXOf(text, "LyricHighlight_0"), posXOf(text, "LyricText"));
 }
 
+TEST(AssTest, AssConstructorLeavesPunctuationAtAWordsEndsUnhighlighted) {
+    // Given: a word in quotes and with a comma, in group 0
+    const Token word(1, "\"Hello,\"", 0, 1000, 0, 0);
+    const ProjectData data = createTestProjectData({word}, {"#FF0000"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: only its letters are highlighted, one character in from the line's start
+    const std::size_t at = text.find(",LyricHighlight_0,");
+    ASSERT_NE(at, std::string::npos);
+    const std::string dialogue = text.substr(at, text.find('\n', at) - at + 1);
+    EXPECT_NE(dialogue.find("}Hello\n"), std::string::npos) << dialogue;
+    EXPECT_GT(posXOf(text, "LyricHighlight_0"), posXOf(text, "LyricText"));
+}
+
+TEST(AssTest, AssConstructorDoesNotHighlightAWordWithNoLetters) {
+    // Given: a comma in group 0
+    const Token word(1, "Hi", 0, 500, 0, std::nullopt);
+    const Token comma(2, ",", 500, 1000, 0, 0);
+    const ProjectData data = createTestProjectData({word, comma}, {"#FF0000"});
+
+    // When/Then: nothing is highlighted
+    EXPECT_EQ(Ass(data).text().find(",LyricHighlight_0,"), std::string::npos);
+}
+
+TEST(AssTest, AssConstructorTrimsPunctuationFromRhymePartsAtTheWordsEnds) {
+    // Given: "stition." in group 0
+    Token word(1, "Superstition.", 1000, 2200, 0, std::nullopt);
+    word.parts = {{0, 5, std::nullopt, 0}, {5, 13, 0, 500}};
+    const ProjectData data = createTestProjectData({word}, {"#FF0000"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: the part is highlighted without the period
+    const std::size_t at = text.find(",LyricHighlight_0,");
+    ASSERT_NE(at, std::string::npos);
+    const std::string dialogue = text.substr(at, text.find('\n', at) - at + 1);
+    EXPECT_NE(dialogue.find("}stition\n"), std::string::npos) << dialogue;
+}
+
 TEST(AssTest, AssConstructorHighlightsSeveralRhymesInOneWord) {
     // Given: two parts of one word in different groups, the second offset
     // past the word's end (it comes on at the end)
@@ -1286,4 +1328,78 @@ TEST(AssTest, AssConstructorHighlightsSeveralRhymesInOneWord) {
     EXPECT_NE(text.find("}Sep"), std::string::npos);
     EXPECT_NE(text.find("}tember"), std::string::npos);
     EXPECT_EQ(text.find("}September", text.find(",LyricHighlight_")), std::string::npos);
+}
+
+namespace {
+
+// The texts of the highlights in the style, in order, with their start times
+std::vector<std::pair<std::string, std::string>> highlightsOf(const std::string& text, const std::string& style) {
+    std::vector<std::pair<std::string, std::string>> found;
+    for (std::size_t at = text.find("," + style + ","); at != std::string::npos;
+         at = text.find("," + style + ",", at + 1)) {
+        const std::size_t lineStart = text.rfind("Dialogue: ", at);
+        const std::size_t lineEnd = text.find('\n', at);
+        const std::string dialogue = text.substr(lineStart, lineEnd - lineStart);
+        const std::size_t timeStart = dialogue.find(',') + 1;
+        found.emplace_back(dialogue.substr(timeStart, dialogue.find(',', timeStart) - timeStart),
+                           dialogue.substr(dialogue.rfind('}') + 1));
+    }
+    return found;
+}
+
+}  // namespace
+
+TEST(AssTest, AssConstructorJoinsRhymesToTheWordBeforeGivenJoinBefore) {
+    // Given: "cat, hat bat" in group 0, then "mat" on the next line and "sat"
+    // after a word in no group; every word but "bat" asks to join
+    std::vector<Token> tokens = {
+        {1, "cat,", 1000, 1500, 0, 0}, {2, "hat", 2000, 2500, 0, 0}, {3, "bat", 2600, 2900, 0, 0},
+        {4, "mat", 3000, 3500, 1, 0}, {5, "no", 4000, 4500, 1, std::nullopt}, {6, "sat", 5000, 5500, 1, 0},
+    };
+    for (Token& token : tokens) {
+        token.joinBefore = token.text != "bat";
+    }
+    const ProjectData data = createTestProjectData(tokens, {"#FF0000"});
+
+    // When
+    const auto highlights = highlightsOf(Ass(data).text(), "LyricHighlight_0");
+
+    // Then: each word, plus one over "cat, hat" once "hat" comes on, and
+    // nothing to "bat", across lines or past "no"
+    const std::vector<std::pair<std::string, std::string>> expected = {
+        {"0:00:01.00", "cat"}, {"0:00:02.00", "hat"}, {"0:00:02.00", "cat, hat"}, {"0:00:02.60", "bat"},
+        {"0:00:03.00", "mat"}, {"0:00:05.00", "sat"},
+    };
+    EXPECT_EQ(highlights, expected);
+}
+
+TEST(AssTest, AssConstructorJoinsRhymesAcrossACommaWordAndRhymeParts) {
+    // Given: "Super|stition" with "stition" in group 0, a comma, then "mission" in group 0, joined
+    Token word(1, "Superstition", 1000, 2200, 0, std::nullopt);
+    word.parts = {{0, 5, std::nullopt, 0}, {5, 12, 0, 500}};
+    Token mission(3, "mission", 3000, 3500, 0, 0);
+    mission.joinBefore = true;
+    const ProjectData data =
+        createTestProjectData({word, {2, ",", 2200, 2300, 0, std::nullopt}, mission}, {"#FF0000"});
+
+    // When
+    const auto highlights = highlightsOf(Ass(data).text(), "LyricHighlight_0");
+
+    // Then: the part and the word are joined over the comma and the space
+    ASSERT_EQ(highlights.size(), 3u);
+    EXPECT_EQ(highlights[2], std::make_pair(std::string("0:00:03.00"), std::string("stition, mission")));
+}
+
+TEST(AssTest, AssConstructorKeepsRhymesApartGivenDifferentGroups) {
+    // Given: "cat" in group 0, then "bat" in group 1, asking to join
+    Token bat(2, "bat", 3000, 3500, 0, 1);
+    bat.joinBefore = true;
+    const ProjectData data = createTestProjectData({{1, "cat", 1000, 1500, 0, 0}, bat}, {"#FF0000", "#00FF00"});
+
+    // When
+    const std::string text = Ass(data).text();
+
+    // Then: nothing is joined
+    EXPECT_EQ(highlightsOf(text, "LyricHighlight_0").size(), 1u);
+    EXPECT_EQ(highlightsOf(text, "LyricHighlight_1").size(), 1u);
 }

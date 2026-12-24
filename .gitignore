@@ -20,6 +20,7 @@ engine/cmudict/
 engine/models/
 
 # Dev Files
+example/
 examples/
 *.ass
 *.json
