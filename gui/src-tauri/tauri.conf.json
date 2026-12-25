@@ -30,6 +30,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "license": "MPL-2.0",
+    "licenseFile": "../../LICENSE",
     "externalBin": ["binaries/rsans-engine"],
     "resources": ["bundled/"],
     "linux": {

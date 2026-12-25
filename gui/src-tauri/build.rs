@@ -56,6 +56,7 @@ fn whisper_dir(manifest: &Path) -> PathBuf {
 
 /// Copies the files installed with the app into `bundled/`, which
 /// tauri.conf.json's `bundle.resources` adds to the installers:
+///   - RSANS's own license
 ///   - the pronouncing dictionary and its license, from the engine's build
 ///   - whisper.cpp's model list (its download script and size table) and its
 ///     license, from the checkout the engine was built with
@@ -64,6 +65,7 @@ fn bundle_files() {
     let engine = manifest.join("../../engine");
     let whisper = whisper_dir(&manifest);
     let files = [
+        (manifest.join("../../LICENSE"), "LICENSE"),
         (engine.join("cmudict/cmudict.dict"), "cmudict/cmudict.dict"),
         (engine.join("cmudict/LICENSE"), "cmudict/LICENSE"),
         (whisper.join("models/download-ggml-model.sh"), "whisper/models/download-ggml-model.sh"),

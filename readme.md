@@ -260,6 +260,10 @@ Tests that run FFmpeg are skipped if `ffmpeg` is not on the `PATH`. The export t
 - Only one transcription can run at a time per process
 - Downloading models from the UI needs internet access, `sh`, and curl or wget; everything else runs offline
 
+## License
+
+RSANS is licensed under the [Mozilla Public License 2.0](LICENSE). The programs, libraries and data it uses have their own licenses, listed under **Help > About RSANS > Acknowledgements** in the desktop app. The desktop app is installed with the licenses of the files it ships: whisper.cpp's model list and the CMU Pronouncing Dictionary.
+
 <!-- CI Test Badges -->
 [repo-size]:   https://img.shields.io/github/repo-size/dariustb/rsans
 [engine-svg]:  https://github.com/dariustb/rsans/actions/workflows/engine.yml/badge.svg

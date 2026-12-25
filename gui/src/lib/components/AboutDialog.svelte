@@ -45,7 +45,7 @@
     <p class="mt-4">Lyric annotation editor and visualizer.</p>
     <!-- The copyright, with the link to the repository beside it -->
     <div class="mt-3 flex items-center gap-1 text-faint">
-      <p>© 2026 Darius Brown</p>
+      <p>© 2026 Darius Brown · MPL 2.0</p>
       <a
         href={REPO}
         target="_blank"
