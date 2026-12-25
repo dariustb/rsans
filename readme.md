@@ -67,9 +67,18 @@ sudo apt install build-essential cmake git pkg-config clang-tidy libass-dev libs
   ```
 - **The CMU Pronouncing Dictionary**, copied to `engine/cmudict/cmudict.dict` by the build. The desktop app is installed with its own copy, which it keeps in `~/.local/share/rsans/cmudict/` so projects can refer to it.
 
-Linux and macOS are supported. Windows is not.
+Linux (x86-64) is supported. macOS isn't yet: it will be once it's been tested there. Windows is not supported.
 
 ## Installation
+### Download
+The desktop app for Linux (x86-64), as a `.deb` or an AppImage, is on the [Releases page](https://github.com/dariustb/rsans/releases/latest). The `.deb` also installs `rsans-engine` and FFmpeg:
+```sh
+sudo apt install ./RSANS_0.1.0_amd64.deb
+```
+
+The [installation guide](docs/src/content/docs/start/installation.md) covers both, and what else RSANS needs.
+
+### Build from source
 Build:
 ```sh
 cmake -S engine -B engine/build

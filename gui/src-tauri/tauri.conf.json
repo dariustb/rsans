@@ -29,7 +29,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["deb", "appimage"],
     "license": "MPL-2.0",
     "licenseFile": "../../LICENSE",
     "externalBin": ["binaries/rsans-engine"],
