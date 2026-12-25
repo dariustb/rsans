@@ -230,6 +230,18 @@ The version is set in one place, the `version` field of `gui/package.json`, and 
 
 To change it, run `npm version <version> --no-git-tag-version` in `gui/` (e.g. `npm version 0.1.0-beta.1 --no-git-tag-version`), or edit the field. The engine's next build picks it up on its own. The documentation site in `docs/` has its own version, which isn't the app's.
 
+### Releasing
+1. Set the version as above, and commit it.
+2. Tag that commit with the version and a `v` in front, and push the tag:
+   ```sh
+   git tag v0.1.0-beta.1
+   git push origin v0.1.0-beta.1
+   ```
+3. The Release workflow (`.github/workflows/release.yml`) builds the Linux installers, a `.deb` and an AppImage, on Ubuntu 22.04 so they run there and on newer systems. It stops if the tag doesn't match the version. It attaches them, with a `SHA256SUMS` file, to a draft release, marked as a pre-release if the version has a `-` in it.
+4. Check the draft on GitHub, edit its notes, and publish it.
+
+Run the workflow from the Actions tab instead to build the installers without a release; they're kept with the run. The engine is built there with `-DGGML_NATIVE=OFF`, so it runs on any x86-64 CPU with AVX2 rather than only on CPUs like the one that built it.
+
 ## Testing
 All tests are built as part of the normal build
 

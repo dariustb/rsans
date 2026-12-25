@@ -1,0 +1,117 @@
+name: Release
+
+# Builds the desktop app's Linux installers (.deb and AppImage) when a version
+# tag is pushed, and attaches them to a draft GitHub release to check and
+# publish by hand. The tag must be the app's version from gui/package.json with
+# a "v" in front (v0.1.0-beta.1 for 0.1.0-beta.1); a version with a "-" in it is
+# marked as a pre-release.
+#
+# Run it from the Actions tab instead to build the installers without making a
+# release: they're kept as the run's artifacts.
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    # The oldest Ubuntu GitHub offers, since the app needs a glibc at least as
+    # new as the one it was built with. Built here, it runs on Ubuntu 22.04,
+    # Debian 12 and newer.
+    runs-on: ubuntu-22.04
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Read the version
+      id: version
+      run: |
+        version=$(node -p "require('./gui/package.json').version")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          echo "::error::The tag $GITHUB_REF_NAME doesn't match gui/package.json's version, $version. Tag the release v$version."
+          exit 1
+        fi
+
+    - name: Install dependencies
+      run: |
+        sudo apt update
+        sudo apt install -y --no-install-recommends \
+          libass-dev libsndfile1-dev pkg-config \
+          libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+          libayatana-appindicator3-dev librsvg2-dev patchelf
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: gui/package-lock.json
+
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+
+    # GGML_NATIVE=OFF builds speech recognition for any x86-64 CPU with AVX2
+    # (2013 on), rather than only for CPUs like the runner's. Configuring also
+    # copies the pronouncing dictionary to engine/cmudict/, which the app ships.
+    - name: Build engine
+      run: |
+        cmake -S engine -B engine/build -DCMAKE_BUILD_TYPE=Release \
+          -DRSANS_DOWNLOAD_WHISPER_MODEL=OFF -DGGML_NATIVE=OFF
+        cmake --build engine/build --target rsans-engine --parallel
+        engine/build/src/rsans-engine --version
+
+    - name: Install frontend packages
+      working-directory: gui
+      run: npm ci
+
+    # Builds the frontend, the app, and its installers
+    - name: Build installers
+      working-directory: gui
+      run: npx tauri build --bundles deb,appimage
+
+    - name: Collect installers
+      run: |
+        mkdir dist
+        cp gui/src-tauri/target/release/bundle/deb/*.deb gui/src-tauri/target/release/bundle/appimage/*.AppImage dist/
+        cd dist
+        sha256sum -- * > SHA256SUMS
+        cat SHA256SUMS
+
+    # The installed engine runs (its libraries are found) and the files the app
+    # needs are in the package
+    - name: Check the .deb
+      run: |
+        dpkg-deb -I dist/*.deb
+        mkdir unpacked
+        dpkg-deb -x dist/*.deb unpacked
+        for file in usr/bin/rsans usr/lib/RSANS/bundled/LICENSE \
+            usr/lib/RSANS/bundled/cmudict/cmudict.dict \
+            usr/lib/RSANS/bundled/whisper/models/download-ggml-model.sh; do
+          test -s "unpacked/$file" || { echo "::error::$file is missing from the .deb"; exit 1; }
+        done
+        test "$(unpacked/usr/bin/rsans-engine --version)" = "rsans-engine ${{ steps.version.outputs.version }}"
+
+    - name: Keep installers
+      uses: actions/upload-artifact@v4
+      with:
+        name: rsans-${{ steps.version.outputs.version }}-linux
+        path: dist/
+        if-no-files-found: error
+
+    - name: Create draft release
+      if: github.ref_type == 'tag'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        prerelease=""
+        case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+        gh release create "$GITHUB_REF_NAME" dist/* \
+          --draft $prerelease --verify-tag --generate-notes \
+          --title "RSANS $VERSION"
