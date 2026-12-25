@@ -43,7 +43,7 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
   - Syncing words by hand from the playhead, with pinned anchors, and nudging their starts and ends
   - Undo and redo of every edit to the words, including transcribing and detecting rhymes
   - A warning before export for any line too wide for the video
-  - Whisper models listed and downloaded into `engine/models/`
+  - Whisper models listed and downloaded for you, into `~/.local/share/rsans/models/`
 
 ## Requirements
 
@@ -61,11 +61,11 @@ sudo apt install build-essential cmake git pkg-config clang-tidy libass-dev libs
 
 ### To run
 - **FFmpeg** on your `PATH` (or pass `--ffmpeg /path/to/ffmpeg`). Used to convert audio for transcription and to render the video.
-- **A Whisper model** in ggml format (`ggml-*.bin`). The build downloads `base.en` (about 142 MiB) to `engine/models/ggml-base.en.bin` the first time, and checks it against its published SHA-1. Configure with `-DRSANS_WHISPER_MODEL=base` (or another model's name) to download a different one, or with `-DRSANS_DOWNLOAD_WHISPER_MODEL=OFF` to skip it; it's always skipped in GitHub Actions. The desktop app also lists whisper.cpp's models and can download them for you. Or fetch one with whisper.cpp's download script, e.g. `base.en`:
+- **A Whisper model** in ggml format (`ggml-*.bin`). The build downloads `base.en` (about 142 MiB) to `engine/models/ggml-base.en.bin` the first time, and checks it against its published SHA-1. Configure with `-DRSANS_WHISPER_MODEL=base` (or another model's name) to download a different one, or with `-DRSANS_DOWNLOAD_WHISPER_MODEL=OFF` to skip it; it's always skipped in GitHub Actions. The desktop app also lists whisper.cpp's models and can download them for you: into `~/.local/share/rsans/models/` once installed, or `engine/models/` when run from the repository with `npm run tauri dev`. Or fetch one with whisper.cpp's download script, e.g. `base.en`:
   ```sh
   sh engine/build/_deps/whisper-src/models/download-ggml-model.sh base.en
   ```
-- **The CMU Pronouncing Dictionary**, copied to `engine/cmudict/cmudict.dict` by the build.
+- **The CMU Pronouncing Dictionary**, copied to `engine/cmudict/cmudict.dict` by the build. The desktop app is installed with its own copy, which it keeps in `~/.local/share/rsans/cmudict/` so projects can refer to it.
 
 Linux and macOS are supported. Windows is not.
 

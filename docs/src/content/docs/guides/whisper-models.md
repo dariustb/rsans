@@ -28,6 +28,10 @@ The model list marks the ones you've installed, and shows the download size of t
 
 Downloading needs an internet connection. Once a model is installed, transcribing works offline.
 
+Models are kept in `~/.local/share/rsans/models` (or `$XDG_DATA_HOME/rsans/models` if that's set), where every project can use them. Delete a model's file there to free its space.
+
+The list of models comes with RSANS. To list them from your own copy of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) instead, for models newer than your version of RSANS, set **Advanced settings > whisper.cpp folder** on the Project step to that folder.
+
 ## Using your own model file
 
 Any Whisper model in ggml format (a `ggml-<name>.bin` file) works. Type or browse to its path in the model field instead of choosing from the list.

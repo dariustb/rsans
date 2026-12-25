@@ -3,9 +3,13 @@
 //!   - names from models/download-ggml-model.sh (its `models="..."` list)
 //!   - sizes from the disk-size table in models/README.md
 //!
-//! Models are stored in the engine's own models folder, `engine/models/` (see
-//! build.rs), where the engine's build downloads its first one. That script
-//! downloads them there too.
+//! The checkout is the one chosen under Advanced settings, else the copy of
+//! those two files installed with the app (see build.rs).
+//!
+//! Models are stored in the app's data folder, `~/.local/share/rsans/models`,
+//! and downloaded there with the checkout's script. A debug build, run from the
+//! repository, stores them in the engine's `engine/models/` instead, where the
+//! engine's build downloads its first one.
 
 use std::collections::HashMap;
 use std::io::{BufReader, Read};
@@ -18,7 +22,7 @@ use std::time::{Duration, Instant};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::State;
+use tauri::{AppHandle, State};
 use tauri::ipc::Channel;
 
 use crate::settings::expand_home;
@@ -38,10 +42,23 @@ pub struct WhisperModel {
     main: bool,
 }
 
-/// Where models are stored: the engine's `engine/models/`, set when the app
-/// was built (see build.rs)
+/// Where models are stored: the data folder's `models/`, or for a debug build
+/// the engine's `engine/models/`, set when it was built (see build.rs)
 pub fn models_folder() -> PathBuf {
-    full_path(Path::new(env!("RSANS_MODELS_DIR")))
+    if cfg!(debug_assertions) {
+        return full_path(Path::new(env!("RSANS_MODELS_DIR")));
+    }
+    let data = crate::bundled::data_folder().unwrap_or_else(|| std::env::temp_dir().join("rsans"));
+    full_path(&data.join("models"))
+}
+
+/// The whisper.cpp checkout to list models from: the one chosen, else the
+/// files installed with the app
+fn checkout(app: &AppHandle, whisper_dir: &str) -> String {
+    if !whisper_dir.trim().is_empty() {
+        return whisper_dir.to_owned();
+    }
+    crate::bundled::whisper_dir(app).map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// As a full path without `..` in it, since model paths are saved in projects
@@ -173,8 +190,8 @@ fn list_models(whisper_dir: &str, folder: &Path) -> Vec<WhisperModel> {
 }
 
 #[tauri::command(async)]
-pub fn whisper_models(whisper_dir: String) -> Vec<WhisperModel> {
-    list_models(&whisper_dir, &models_folder())
+pub fn whisper_models(app: AppHandle, whisper_dir: String) -> Vec<WhisperModel> {
+    list_models(&checkout(&app, &whisper_dir), &models_folder())
 }
 
 /// Download progress (0 to 1) from a line of curl, wget or wget2 output, if the
@@ -340,7 +357,7 @@ fn download(downloads: &Downloads, whisper_dir: &str, folder: &Path, name: &str,
 }
 
 #[tauri::command(async)]
-pub fn download_model(downloads: State<'_, Downloads>, whisper_dir: String, name: String, on_event: Channel<Value>) -> Option<String> {
+pub fn download_model(app: AppHandle, downloads: State<'_, Downloads>, whisper_dir: String, name: String, on_event: Channel<Value>) -> Option<String> {
     {
         let mut current = downloads.0.lock().unwrap();
         if current.as_ref().is_some_and(|download| download.pid.is_some()) {
@@ -351,7 +368,7 @@ pub fn download_model(downloads: State<'_, Downloads>, whisper_dir: String, name
         let cancelled = current.as_ref().is_some_and(|download| download.cancelled);
         *current = Some(Download { pid: None, cancelled });
     }
-    let result = download(&downloads, &whisper_dir, &models_folder(), &name, &on_event).unwrap_or_else(|message| {
+    let result = download(&downloads, &checkout(&app, &whisper_dir), &models_folder(), &name, &on_event).unwrap_or_else(|message| {
         let _ = on_event.send(error_event(message));
         None
     });

@@ -78,7 +78,7 @@ export type DialogId = "about" | "shortcuts";
 // (src-tauri/src/models.rs)
 export interface WhisperModel {
   name: string;
-  path: string; // engine/models/ggml-<name>.bin, as a full path
+  path: string; // <models folder>/ggml-<name>.bin, as a full path
   installed: boolean;
   sizeBytes: number | null;
   sizeEstimated: boolean;
@@ -267,7 +267,7 @@ class Workspace {
   settings = $state({ ffmpegPath: "ffmpeg", whisperDir: "", autosave: true });
   private settingTimers = new Map<SettingName, ReturnType<typeof setTimeout>>();
 
-  // The models installed in engine/models or offered by the whisper.cpp folder, and the one downloading
+  // The models installed or offered by whisper.cpp's model list, and the one downloading
   models = $state<WhisperModel[]>([]);
   modelsListed = $state(false);
   download = $state<DownloadState | null>(null);
