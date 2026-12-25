@@ -38,5 +38,5 @@ Your work is saved as a `.rsans` project file, with every setting and every word
 A few settings belong to your computer rather than to a project, so every project uses them. They're under **Advanced settings** on the Project step:
 
 - **FFmpeg**: where FFmpeg is, if it isn't found on its own.
-- **whisper.cpp folder**: where the list of downloadable models comes from. See [Whisper models](/guides/whisper-models/).
-- **Pronouncing dictionary**: the dictionary used to find rhymes. Once it's set, new projects start with it.
+- **whisper.cpp folder**: optional; a copy of whisper.cpp to list the downloadable models from, instead of the list that comes with RSANS. See [Whisper models](/guides/whisper-models/).
+- **Pronouncing dictionary**: the dictionary used to find rhymes. RSANS comes with one, which new projects start with. Once you set another, new projects start with that.

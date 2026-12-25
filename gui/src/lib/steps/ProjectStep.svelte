@@ -11,8 +11,8 @@
   // Shown in empty boxes as examples of what goes there
   const sample = {
     ...defaultProject(),
-    model: { path: "engine/models/ggml-base.en.bin" },
-    cmudict: "engine/cmudict/cmudict.dict",
+    model: { path: "ggml-base.en.bin" },
+    cmudict: "cmudict.dict",
   };
 
   // The title and artist shown as examples: a song picked at random for each
@@ -210,7 +210,7 @@
           </div>
           <div class="mt-1.5 flex items-center gap-3 text-[0.8846rem] text-faint">
             {#if ws.modelsListed && ws.models.length === 0}
-              <span class="text-warn">No models installed in engine/models, and none to download from {ws.settings.whisperDir || "the whisper.cpp folder"}. Set the whisper.cpp folder under Advanced settings.</span>
+              <span class="text-warn">No models installed, and none to download{ws.settings.whisperDir ? ` from ${ws.settings.whisperDir}` : ""}. Check the whisper.cpp folder under Advanced settings.</span>
             {:else if ws.models.length > 0}
               <label class="flex items-center gap-1.5">
                 <input type="checkbox" class="accent-accent" bind:checked={showAllModels} />
@@ -411,9 +411,9 @@
           <PathInput {id} {invalid} {describedBy} title="Choose the FFmpeg program" bind:value={() => ws.settings.ffmpegPath, (value) => ws.setSetting("ffmpegPath", value)} />
         {/snippet}
       </Field>
-      <Field label="whisper.cpp folder" field="settings.whisperDir" hint="Lists the models that can be downloaded, and downloads them into engine/models. Belongs to this computer, not the project.">
+      <Field label="whisper.cpp folder" field="settings.whisperDir" hint="Optional. A whisper.cpp checkout to list the models that can be downloaded from, instead of the list that comes with RSANS. Belongs to this computer, not the project.">
         {#snippet children({ id, invalid, describedBy })}
-          <PathInput {id} {invalid} {describedBy} title="Choose the whisper.cpp folder" folder bind:value={() => ws.settings.whisperDir, (value) => ws.setSetting("whisperDir", value)} />
+          <PathInput {id} {invalid} {describedBy} title="Choose the whisper.cpp folder" folder placeholder="The list that comes with RSANS" bind:value={() => ws.settings.whisperDir, (value) => ws.setSetting("whisperDir", value)} />
         {/snippet}
       </Field>
     </div>

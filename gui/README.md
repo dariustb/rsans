@@ -15,6 +15,8 @@ cmake -S engine -B engine/build && cmake --build engine/build
 ```
 Building the app copies `engine/build/src/rsans-engine` into `src-tauri/binaries/`, where Tauri bundles it from. Set `RSANS_ENGINE` to use another `rsans-engine` binary. In a plain browser (`npm run dev` without Tauri) there's no engine, so runs are simulated.
 
+Building also copies the other files installed with the app into `src-tauri/bundled/`: the pronouncing dictionary and its license from `engine/cmudict/`, and whisper.cpp's model list, download script and license from the checkout the engine was built with. So configure the engine before building the app. The installed app copies the dictionary to `~/.local/share/rsans/cmudict/` (or `$XDG_DATA_HOME/rsans/`) and downloads models to `~/.local/share/rsans/models/`, since where an AppImage is mounted changes each time it runs. A debug build (`npm run tauri dev`) downloads models to `engine/models/` instead, beside the one the engine's build downloads.
+
 ## Commands
 Run these from this folder:
 

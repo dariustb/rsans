@@ -28,11 +28,12 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(whisper)
 
-# Fetch Dr Wav
+# Fetch Dr Wav. dr_libs has no releases, so it's pinned to a commit (master on
+# 2026-11-27).
 FetchContent_Declare(
     dr_wav
     GIT_REPOSITORY https://github.com/mackron/dr_libs.git
-    GIT_TAG        master
+    GIT_TAG        dfbebc36e7a17a0f9511798c1bd77d96f0e74413
 )
 FetchContent_MakeAvailable(dr_wav)
 
@@ -45,11 +46,12 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
-# Fetch STB Image
+# Fetch STB Image. stb has no releases, so it's pinned to a commit (master on
+# 2026-12-11).
 FetchContent_Declare(
     stb
     GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
+    GIT_TAG        21866938dc8288aec83f31bb02e655a0d3847cd7
 )
 FetchContent_MakeAvailable(stb)
 

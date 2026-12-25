@@ -20,11 +20,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(FetchContent)
 
-# Fetch CMUdict from GitHub
+# Fetch CMUdict from GitHub. It has no releases, so it's pinned to a commit
+# (master on 2025-10-24); every build of a release ships the same dictionary.
 FetchContent_Declare(
     cmudict
     GIT_REPOSITORY https://github.com/cmusphinx/cmudict.git
-    GIT_TAG master
+    GIT_TAG 74790861f652b15e4ac49015a90074ad62a27690
 )
 FetchContent_MakeAvailable(cmudict)
 

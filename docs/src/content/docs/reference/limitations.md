@@ -27,4 +27,4 @@ description: What RSANS doesn't do, or doesn't do yet.
 
 ## Systems
 
-Linux and macOS only; not Windows.
+Linux only (x86-64), for now. macOS support will come once it's been tested there. Windows isn't supported.

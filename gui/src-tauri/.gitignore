@@ -8,3 +8,6 @@
 
 # The engine sidecar, copied from the CMake build by build.rs
 /binaries/
+
+# Files installed with the app, copied from the engine's build by build.rs
+/bundled/

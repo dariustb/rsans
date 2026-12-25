@@ -43,7 +43,7 @@ The user guide for the desktop app is a documentation site in `docs/` (run `npm 
   - Syncing words by hand from the playhead, with pinned anchors, and nudging their starts and ends
   - Undo and redo of every edit to the words, including transcribing and detecting rhymes
   - A warning before export for any line too wide for the video
-  - Whisper models listed and downloaded into `engine/models/`
+  - Whisper models listed and downloaded for you, into `~/.local/share/rsans/models/`
 
 ## Requirements
 
@@ -61,15 +61,24 @@ sudo apt install build-essential cmake git pkg-config clang-tidy libass-dev libs
 
 ### To run
 - **FFmpeg** on your `PATH` (or pass `--ffmpeg /path/to/ffmpeg`). Used to convert audio for transcription and to render the video.
-- **A Whisper model** in ggml format (`ggml-*.bin`). The build downloads `base.en` (about 142 MiB) to `engine/models/ggml-base.en.bin` the first time, and checks it against its published SHA-1. Configure with `-DRSANS_WHISPER_MODEL=base` (or another model's name) to download a different one, or with `-DRSANS_DOWNLOAD_WHISPER_MODEL=OFF` to skip it; it's always skipped in GitHub Actions. The desktop app also lists whisper.cpp's models and can download them for you. Or fetch one with whisper.cpp's download script, e.g. `base.en`:
+- **A Whisper model** in ggml format (`ggml-*.bin`). The build downloads `base.en` (about 142 MiB) to `engine/models/ggml-base.en.bin` the first time, and checks it against its published SHA-1. Configure with `-DRSANS_WHISPER_MODEL=base` (or another model's name) to download a different one, or with `-DRSANS_DOWNLOAD_WHISPER_MODEL=OFF` to skip it; it's always skipped in GitHub Actions. The desktop app also lists whisper.cpp's models and can download them for you: into `~/.local/share/rsans/models/` once installed, or `engine/models/` when run from the repository with `npm run tauri dev`. Or fetch one with whisper.cpp's download script, e.g. `base.en`:
   ```sh
   sh engine/build/_deps/whisper-src/models/download-ggml-model.sh base.en
   ```
-- **The CMU Pronouncing Dictionary**, copied to `engine/cmudict/cmudict.dict` by the build.
+- **The CMU Pronouncing Dictionary**, copied to `engine/cmudict/cmudict.dict` by the build. The desktop app is installed with its own copy, which it keeps in `~/.local/share/rsans/cmudict/` so projects can refer to it.
 
-Linux and macOS are supported. Windows is not.
+Linux (x86-64) is supported. macOS isn't yet: it will be once it's been tested there. Windows is not supported.
 
 ## Installation
+### Download
+The desktop app for Linux (x86-64), as a `.deb` or an AppImage, is on the [Releases page](https://github.com/dariustb/rsans/releases/latest). The `.deb` also installs `rsans-engine` and FFmpeg:
+```sh
+sudo apt install ./RSANS_0.1.0_amd64.deb
+```
+
+The [installation guide](docs/src/content/docs/start/installation.md) covers both, and what else RSANS needs.
+
+### Build from source
 Build:
 ```sh
 cmake -S engine -B engine/build
@@ -230,6 +239,18 @@ The version is set in one place, the `version` field of `gui/package.json`, and 
 
 To change it, run `npm version <version> --no-git-tag-version` in `gui/` (e.g. `npm version 0.1.0-beta.1 --no-git-tag-version`), or edit the field. The engine's next build picks it up on its own. The documentation site in `docs/` has its own version, which isn't the app's.
 
+### Releasing
+1. Set the version as above, and commit it.
+2. Tag that commit with the version and a `v` in front, and push the tag:
+   ```sh
+   git tag v0.1.0-beta.1
+   git push origin v0.1.0-beta.1
+   ```
+3. The Release workflow (`.github/workflows/release.yml`) builds the Linux installers, a `.deb` and an AppImage, on Ubuntu 22.04 so they run there and on newer systems. It stops if the tag doesn't match the version. It attaches them, with a `SHA256SUMS` file, to a draft release, marked as a pre-release if the version has a `-` in it.
+4. Check the draft on GitHub, edit its notes, and publish it.
+
+Run the workflow from the Actions tab instead to build the installers without a release; they're kept with the run. The engine is built there with `-DGGML_NATIVE=OFF`, so it runs on any x86-64 CPU with AVX2 rather than only on CPUs like the one that built it.
+
 ## Testing
 All tests are built as part of the normal build
 
@@ -259,6 +280,10 @@ Tests that run FFmpeg are skipped if `ffmpeg` is not on the `PATH`. The export t
 - Text is drawn in the font file's own style: for bold or italic, choose the font's Bold or Italic file (it's never faked)
 - Only one transcription can run at a time per process
 - Downloading models from the UI needs internet access, `sh`, and curl or wget; everything else runs offline
+
+## License
+
+RSANS is licensed under the [Mozilla Public License 2.0](LICENSE). The programs, libraries and data it uses have their own licenses, listed under **Help > About RSANS > Acknowledgements** in the desktop app. The desktop app is installed with the licenses of the files it ships: whisper.cpp's model list and the CMU Pronouncing Dictionary.
 
 <!-- CI Test Badges -->
 [repo-size]:   https://img.shields.io/github/repo-size/dariustb/rsans

@@ -2,6 +2,7 @@
   "name": "rsans-gui",
   "version": "0.1.0",
   "description": "Desktop app for the RSANS lyric video engine",
+  "license": "MPL-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite dev",

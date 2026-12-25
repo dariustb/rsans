@@ -8,10 +8,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The whisper.cpp checkout chosen when the app was built (see build.rs): by
-/// default the copy CMake fetched to build the engine.
-const BUILT_WHISPER_DIR: &str = env!("RSANS_WHISPER_CPP_DIR");
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -112,8 +108,8 @@ fn save(path: &Path, settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
-/// The whisper.cpp checkout to use when none is saved: `$WHISPER_CPP_DIR` if
-/// set, otherwise the one chosen when building.
+/// The whisper.cpp checkout to use when none is saved, if `$WHISPER_CPP_DIR`
+/// is set. Without one, the model list installed with the app is used.
 fn whisper_override() -> Option<String> {
     std::env::var("WHISPER_CPP_DIR").ok().filter(|dir| !dir.is_empty())
 }
@@ -123,9 +119,7 @@ fn whisper_override() -> Option<String> {
 fn in_use(saved: Settings) -> Settings {
     Settings {
         ffmpeg_path: if saved.ffmpeg_path.is_empty() { "ffmpeg".to_owned() } else { saved.ffmpeg_path },
-        whisper_dir: whisper_override()
-            .or_else(|| Some(saved.whisper_dir).filter(|dir| !dir.is_empty()))
-            .unwrap_or_else(|| BUILT_WHISPER_DIR.to_owned()),
+        whisper_dir: whisper_override().unwrap_or(saved.whisper_dir),
         cmudict_path: Some(saved.cmudict_path).filter(|path| Path::new(path).is_file()).unwrap_or_default(),
         autosave: saved.autosave,
     }
@@ -225,7 +219,7 @@ mod tests {
     fn unset_settings_use_the_defaults() {
         let settings = in_use(Settings::default());
         assert_eq!(settings.ffmpeg_path, "ffmpeg");
-        assert!(!settings.whisper_dir.is_empty());
+        assert_eq!(settings.whisper_dir, std::env::var("WHISPER_CPP_DIR").unwrap_or_default());
         assert_eq!(settings.cmudict_path, "");
     }
 

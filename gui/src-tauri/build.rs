@@ -37,12 +37,11 @@ fn same_file_contents(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// The whisper.cpp checkout models are listed from and downloaded to when none
-/// is chosen: `RSANS_WHISPER_CPP_DIR` from the engine's
-/// CMake configuration if set there, else the copy CMake fetched.
-fn whisper_dir() {
+/// The whisper.cpp checkout the engine was built with: `RSANS_WHISPER_CPP_DIR`
+/// from the environment or the engine's CMake configuration if set, else the
+/// copy CMake fetched.
+fn whisper_dir(manifest: &Path) -> PathBuf {
     println!("cargo:rerun-if-env-changed=RSANS_WHISPER_CPP_DIR");
-    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let build = manifest.join("../../engine/build");
     let cache = build.join("CMakeCache.txt");
     println!("cargo:rerun-if-changed={}", cache.display());
@@ -52,15 +51,50 @@ fn whisper_dir() {
             (!dir.is_empty()).then(|| dir.to_owned())
         })
     });
-    let fetched = build.join("_deps/whisper-src");
-    let fetched = fetched.canonicalize().unwrap_or_else(|_| std::path::absolute(&fetched).unwrap());
-    let dir = configured.unwrap_or_else(|| fetched.to_string_lossy().into_owned());
-    println!("cargo:rustc-env=RSANS_WHISPER_CPP_DIR={dir}");
+    configured.map(PathBuf::from).unwrap_or_else(|| build.join("_deps/whisper-src"))
 }
 
-/// Where Whisper models are stored: the engine's `engine/models/`, which its
-/// build downloads the first one to. Set as a full path, since model paths are
-/// saved in projects.
+/// Copies the files installed with the app into `bundled/`, which
+/// tauri.conf.json's `bundle.resources` adds to the installers:
+///   - RSANS's own license
+///   - the pronouncing dictionary and its license, from the engine's build
+///   - whisper.cpp's model list (its download script and size table) and its
+///     license, from the checkout the engine was built with
+fn bundle_files() {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let engine = manifest.join("../../engine");
+    let whisper = whisper_dir(&manifest);
+    let files = [
+        (manifest.join("../../LICENSE"), "LICENSE"),
+        (engine.join("cmudict/cmudict.dict"), "cmudict/cmudict.dict"),
+        (engine.join("cmudict/LICENSE"), "cmudict/LICENSE"),
+        (whisper.join("models/download-ggml-model.sh"), "whisper/models/download-ggml-model.sh"),
+        (whisper.join("models/README.md"), "whisper/models/README.md"),
+        (whisper.join("LICENSE"), "whisper/LICENSE"),
+    ];
+    for (source, name) in files {
+        println!("cargo:rerun-if-changed={}", source.display());
+        let target = manifest.join("bundled").join(name);
+        if !source.is_file() {
+            if target.is_file() {
+                continue;
+            }
+            panic!(
+                "{} not found, so it can't be installed with the app.\n\
+                 Configure the engine from the repository root with `cmake -S engine -B engine/build`.",
+                source.display()
+            );
+        }
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        if !same_file_contents(&source, &target) {
+            std::fs::copy(&source, &target).unwrap_or_else(|error| panic!("Can't copy {}: {error}", source.display()));
+        }
+    }
+}
+
+/// Where a debug build stores Whisper models: the engine's `engine/models/`,
+/// which its build downloads the first one to. Set as a full path, since model
+/// paths are saved in projects. An installed app uses its data folder instead.
 fn models_dir() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let models = manifest.join("../../engine/models");
@@ -70,7 +104,7 @@ fn models_dir() {
 
 fn main() {
     copy_engine();
-    whisper_dir();
+    bundle_files();
     models_dir();
     tauri_build::build()
 }
